@@ -29,6 +29,7 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
     private static final Logger log = LoggerFactory.getLogger(DockerCliBaileyProvisioner.class);
 
     private static final Pattern VALID_AGENT_ID = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9_.-]+");
+    private static final Pattern IP_ADDRESS_IN_NETWORK_SETTINGS = Pattern.compile("\"IPAddress\":\"([^\"]+)\"");
     private static final String POSTGRES_IMAGE = "pgvector/pgvector:pg17";
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration POSTGRES_READY_TIMEOUT = Duration.ofSeconds(30);
@@ -56,7 +57,8 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
             run("network", "create", networkName);
             startPostgres(postgresContainer, networkName, dbPort, request.dbPassword());
             waitForPostgresReady(postgresContainer);
-            startApp(appContainer, networkName, appPort, postgresContainer, request);
+            String postgresIp = resolveContainerIp(postgresContainer);
+            startApp(appContainer, networkName, appPort, postgresIp, request);
         } catch (RuntimeException e) {
             log.warn("Provisionamento do agente {} falhou, desfazendo recursos ja criados", request.agentId(), e);
             deprovision(request.agentId());
@@ -94,10 +96,37 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
                 "Postgres do container " + containerName + " nao ficou pronto em " + POSTGRES_READY_TIMEOUT.getSeconds() + "s");
     }
 
-    private void startApp(String containerName, String networkName, int appPort, String postgresContainer, ProvisioningRequest request) {
+    /**
+     * O IP e resolvido na mao (docker inspect) em vez de usar o nome do
+     * container via o DNS embutido do Docker na network - essa maquina
+     * de dev mostrou o DNS embutido falhando silenciosamente (Docker
+     * Desktop + WSL2, "Message too long" no resolver 127.0.0.11, bug
+     * conhecido de MTU) o que deixava o app sem conseguir resolver o
+     * hostname do postgres. IP direto nao depende dessa camada.
+     *
+     * {{json .NetworkSettings.Networks}} em vez de indexar pelo nome
+     * da network dentro do template (`{{(index ... "nome")}}`) -
+     * aspas duplas embutidas num unico argumento do ProcessBuilder nao
+     * sobrevivem a reconstrucao da linha de comando no Windows
+     * (CreateProcess tem suas proprias regras de escaping, diferentes
+     * das do parser de template do Go) - sem aspas, sem esse problema.
+     * O container so esta numa network, entao basta o primeiro IP do
+     * JSON devolvido.
+     */
+    private String resolveContainerIp(String containerName) {
+        DockerCommandResult result = run("inspect", "-f", "{{json .NetworkSettings.Networks}}", containerName);
+        var matcher = IP_ADDRESS_IN_NETWORK_SETTINGS.matcher(result.output());
+        if (!matcher.find()) {
+            throw new BaileyProvisioningException(
+                    "Nao foi possivel resolver o IP do container " + containerName + " a partir de: " + result.output());
+        }
+        return matcher.group(1);
+    }
+
+    private void startApp(String containerName, String networkName, int appPort, String postgresIp, ProvisioningRequest request) {
         List<String> command = new ArrayList<>(List.of(
                 "run", "-d", "--name", containerName, "--network", networkName,
-                "-e", "DB_URL=jdbc:postgresql://" + postgresContainer + ":5432/bailey",
+                "-e", "DB_URL=jdbc:postgresql://" + postgresIp + ":5432/bailey",
                 "-e", "DB_USERNAME=bailey",
                 "-e", "DB_PASSWORD=" + request.dbPassword()));
 
@@ -151,12 +180,13 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
         throw new BaileyProvisioningException("Nao foi possivel alocar uma porta livre distinta apos 10 tentativas");
     }
 
-    private void run(String... args) {
+    private DockerCommandResult run(String... args) {
         DockerCommandResult result = tryRun(args);
         if (result.exitCode() != 0) {
             throw new BaileyProvisioningException(
                     "Comando 'docker " + String.join(" ", args) + "' falhou (exit " + result.exitCode() + "): " + result.output());
         }
+        return result;
     }
 
     private void runIgnoringFailure(String... args) {
