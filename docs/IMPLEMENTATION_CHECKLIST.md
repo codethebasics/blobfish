@@ -112,16 +112,13 @@ parametrizadas, imagem publicada em `ghcr.io/codethebasics/bailey`).
 `bailey/docs/PROVISIONING_RUNBOOK.md` é a fonte de verdade da sequência
 manual que esta automação substitui.
 
-**Bloqueio de produto, não técnico — resolver antes do item de
-credenciais abaixo:**
-
-- [ ] **Decisão: origem das chaves de IA por instância.** Cada Bailey
-      provisionada precisa de `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`
-      (`PROVISIONING_RUNBOOK.md`, pré-requisitos). Vem de um pool de
-      chaves do próprio Blobfish (custo repassado via plano) ou cada
-      tenant informa as suas próprias? Decisão de produto/billing — não
-      implementar o item de credenciais abaixo antes disso estar
-      decidido e registrado em ADR (`docs/adr/0001-...md`).
+- [x] **Decisão: origem das chaves de IA por instância — BYOK.** Cada
+      tenant informa suas próprias `anthropic_api_key`/`openai_api_key`
+      ao criar um agente provisionado (cifradas em repouso, mesmo
+      padrão de `api_key_bailey`). Blobfish não absorve esse custo por
+      ora — sem billing/medição de uso por tenant hoje, um pool
+      compartilhado seria risco de abuso sem controle. Ver
+      `docs/adr/0001-byok-chaves-de-ia-por-tenant.md`.
 
 **Itens de implementação** (cada um numa branch própria, ver "Regra de
 processo"; ordem sugerida — infraestrutura primeiro, depois a API
@@ -141,19 +138,24 @@ de criação, depois decomissionamento):
       `feature/bailey-agent-config-template`.
 - [ ] Geração de credenciais da instância nova: `BAILEY_SECURITY_BOOTSTRAP_API_KEY`
       forte (a Bailey cria a primeira API key sozinha no boot — M6 dela
-      já suporta isso) e `DB_PASSWORD` — nenhuma delas fica em texto no
-      Blobfish além do necessário pra passar como variável de ambiente
-      do container. Depende da decisão de produto acima pras chaves de
-      IA — `feature/bailey-instance-credentials`.
+      já suporta isso) e `DB_PASSWORD` gerados pelo Blobfish; repassa
+      `anthropic_api_key`/`openai_api_key` fornecidas pelo tenant (BYOK,
+      `docs/adr/0001-byok-chaves-de-ia-por-tenant.md`) como
+      `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`
+      do container — nenhuma delas fica em texto no Blobfish além do
+      necessário pra passar como variável de ambiente —
+      `feature/bailey-instance-credentials`.
 - [ ] Health check de provisionamento: espera o container `app`
       responder `/actuator/health` antes de considerar a instância
       pronta (mesmo contrato do `healthcheck` do `docker-compose.yml`
       da Bailey) — `feature/bailey-provisioning-healthcheck`.
 - [ ] `POST /v1/agents` ganha um modo "provisionar" (sem `base_url`/
-      `api_key_bailey` informados pelo usuário): Blobfish provisiona a
-      instância (itens acima), usa a `BAILEY_SECURITY_BOOTSTRAP_API_KEY`
-      gerada como a `api_key_bailey` do agente, e reaproveita o fluxo
-      de assinatura de webhook que já existe desde M1 —
+      `api_key_bailey` informados pelo usuário; recebe em vez disso
+      `anthropic_api_key`/`openai_api_key` do tenant, BYOK): Blobfish
+      provisiona a instância (itens acima), usa a
+      `BAILEY_SECURITY_BOOTSTRAP_API_KEY` gerada como a
+      `api_key_bailey` do agente, e reaproveita o fluxo de assinatura
+      de webhook que já existe desde M1 —
       `feature/agent-provisioned-creation`.
 - [ ] Smoke test automático pós-provisionamento: um `POST /v1/messages`
       sintético (`PROVISIONING_RUNBOOK.md`, passo 5) antes de marcar o
