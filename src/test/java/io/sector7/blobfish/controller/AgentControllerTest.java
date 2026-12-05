@@ -137,7 +137,7 @@ class AgentControllerTest extends AbstractIntegrationTest {
     }
 
     @Test
-    void deletaAgenteDoProprioTenant() throws Exception {
+    void deletaAgenteDoProprioTenantECancelaWebhookNaBailey() throws Exception {
         Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
         String token = tokenFor(tenant);
 
@@ -149,6 +149,33 @@ class AgentControllerTest extends AbstractIntegrationTest {
                                 """))
                 .andReturn().getResponse().getContentAsString();
         String agentId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        mockMvc.perform(delete("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        mockMvc.perform(get("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
+
+        assertThat(baileyClient.unsubscribeCalls()).hasSize(1);
+        assertThat(baileyClient.unsubscribeCalls().getFirst().apiKeyBailey()).isEqualTo("chave");
+        assertThat(baileyClient.unsubscribeCalls().getFirst().subscriptionId()).isEqualTo("sub-1");
+    }
+
+    @Test
+    void deletaAgenteMesmoQuandoBaileyRecusaOCancelamentoDoWebhook() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+
+        String response = mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao","base_url":"https://bailey.com","api_key_bailey":"chave"}
+                                """))
+                .andReturn().getResponse().getContentAsString();
+        String agentId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        baileyClient.rejectNextUnsubscribe();
 
         mockMvc.perform(delete("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
                 .andExpect(status().isNoContent());

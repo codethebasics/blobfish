@@ -45,6 +45,29 @@ public class RestClientBaileyClient implements BaileyClient {
         }
     }
 
+    @Override
+    public void unsubscribeWebhook(String baseUrl, String apiKeyBailey, String subscriptionId) {
+        try {
+            restClient.delete()
+                    .uri(baseUrl + "/v1/webhooks/subscriptions/" + subscriptionId)
+                    .header("Authorization", "Bearer " + apiKeyBailey)
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (HttpClientErrorException e) {
+            if (e.getStatusCode() == HttpStatus.UNAUTHORIZED || e.getStatusCode() == HttpStatus.FORBIDDEN) {
+                throw new BaileyUnauthorizedException(
+                        "api_key_bailey invalida ou sem o escopo events:manage");
+            }
+            // 404 inclusa aqui de proposito - cobre tanto "assinatura ja
+            // removida" quanto "a Bailey ainda nao tem esse endpoint"
+            // (IMPLEMENTATION_CHECKLIST.md); quem chama decide se isso e
+            // fatal ou nao.
+            throw new BaileyIntegrationException("Bailey recusou o cancelamento do webhook", e);
+        } catch (RestClientException e) {
+            throw new BaileyIntegrationException("Falha ao comunicar com a Bailey em " + baseUrl, e);
+        }
+    }
+
     private record SubscriptionRequest(String url, String secret, @JsonProperty("event_types") List<String> eventTypes) {
     }
 
