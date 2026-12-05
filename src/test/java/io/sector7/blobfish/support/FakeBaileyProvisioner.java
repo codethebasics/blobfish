@@ -12,8 +12,10 @@ import java.util.List;
 public class FakeBaileyProvisioner implements BaileyProvisioner {
 
     private final List<ProvisioningRequest> provisionCalls = new ArrayList<>();
+    private final List<ProvisioningRequest> reconfigureCalls = new ArrayList<>();
     private final List<String> deprovisionedAgentIds = new ArrayList<>();
     private boolean rejectNextProvision = false;
+    private boolean rejectNextReconfigure = false;
 
     @Override
     public ProvisionedBaileyInstance provision(ProvisioningRequest request) {
@@ -28,6 +30,18 @@ public class FakeBaileyProvisioner implements BaileyProvisioner {
     }
 
     @Override
+    public ProvisionedBaileyInstance reconfigure(ProvisioningRequest request) {
+        reconfigureCalls.add(request);
+        if (rejectNextReconfigure) {
+            rejectNextReconfigure = false;
+            throw new BaileyProvisioningException("Falha simulada de reconfiguracao");
+        }
+        int fakePort = 20000 + reconfigureCalls.size();
+        return new ProvisionedBaileyInstance(
+                request.agentId(), "http://localhost:" + fakePort, fakePort, fakePort + 1, "fake-network-" + request.agentId());
+    }
+
+    @Override
     public void deprovision(String agentId) {
         deprovisionedAgentIds.add(agentId);
     }
@@ -36,8 +50,16 @@ public class FakeBaileyProvisioner implements BaileyProvisioner {
         this.rejectNextProvision = true;
     }
 
+    public void rejectNextReconfigure() {
+        this.rejectNextReconfigure = true;
+    }
+
     public List<ProvisioningRequest> provisionCalls() {
         return provisionCalls;
+    }
+
+    public List<ProvisioningRequest> reconfigureCalls() {
+        return reconfigureCalls;
     }
 
     public List<String> deprovisionedAgentIds() {
@@ -46,7 +68,9 @@ public class FakeBaileyProvisioner implements BaileyProvisioner {
 
     public void reset() {
         provisionCalls.clear();
+        reconfigureCalls.clear();
         deprovisionedAgentIds.clear();
         rejectNextProvision = false;
+        rejectNextReconfigure = false;
     }
 }

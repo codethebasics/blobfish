@@ -30,6 +30,7 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
 
     private static final Pattern VALID_AGENT_ID = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9_.-]+");
     private static final Pattern IP_ADDRESS_IN_NETWORK_SETTINGS = Pattern.compile("\"IPAddress\":\"([^\"]+)\"");
+    private static final Pattern HOST_PORT_IN_PORT_BINDINGS = Pattern.compile("\"HostPort\":\"(\\d+)\"");
     private static final String POSTGRES_IMAGE = "pgvector/pgvector:pg17";
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration POSTGRES_READY_TIMEOUT = Duration.ofSeconds(30);
@@ -64,6 +65,26 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
             deprovision(request.agentId());
             throw e;
         }
+
+        return new ProvisionedBaileyInstance(request.agentId(), "http://localhost:" + appPort, appPort, dbPort, networkName);
+    }
+
+    @Override
+    public ProvisionedBaileyInstance reconfigure(ProvisioningRequest request) {
+        if (!VALID_AGENT_ID.matcher(request.agentId()).matches()) {
+            throw new BaileyProvisioningException("agentId invalido pra nome de container Docker: " + request.agentId());
+        }
+
+        String networkName = networkName(request.agentId());
+        String postgresContainer = postgresContainerName(request.agentId());
+        String appContainer = appContainerName(request.agentId());
+
+        String postgresIp = resolveContainerIp(postgresContainer);
+        int dbPort = resolveHostPort(postgresContainer);
+        int appPort = resolveHostPort(appContainer);
+
+        run("rm", "-f", appContainer);
+        startApp(appContainer, networkName, appPort, postgresIp, request);
 
         return new ProvisionedBaileyInstance(request.agentId(), "http://localhost:" + appPort, appPort, dbPort, networkName);
     }
@@ -121,6 +142,22 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
                     "Nao foi possivel resolver o IP do container " + containerName + " a partir de: " + result.output());
         }
         return matcher.group(1);
+    }
+
+    /**
+     * Mesmo motivo de resolveContainerIp pra evitar aspas num unico
+     * argumento do ProcessBuilder - {{json .NetworkSettings.Ports}}
+     * em vez de indexar "8080/tcp" dentro do template. O container so
+     * expoe uma porta, entao basta o primeiro HostPort do JSON.
+     */
+    private int resolveHostPort(String containerName) {
+        DockerCommandResult result = run("inspect", "-f", "{{json .NetworkSettings.Ports}}", containerName);
+        var matcher = HOST_PORT_IN_PORT_BINDINGS.matcher(result.output());
+        if (!matcher.find()) {
+            throw new BaileyProvisioningException(
+                    "Nao foi possivel resolver a porta do host do container " + containerName + " a partir de: " + result.output());
+        }
+        return Integer.parseInt(matcher.group(1));
     }
 
     private void startApp(String containerName, String networkName, int appPort, String postgresIp, ProvisioningRequest request) {
