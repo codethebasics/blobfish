@@ -1,0 +1,54 @@
+# Uso: docker compose --env-file docker/.env -f docker/docker-compose.yml up -d
+#
+# "develop" = build mais recente da branch develop, ja passou por
+# `mvn verify` completo no CI (.github/workflows/docker-publish.yml,
+# mesmo padrao da Bailey). `build:` continua aqui pra quem esta
+# desenvolvendo o proprio Blobfish: `docker compose up -d --build`
+# builda local a partir do Dockerfile em vez de puxar do registry
+# (exige rodar `./mvnw package` antes - o Dockerfile so copia o .jar
+# ja compilado, nao compila nada).
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_DB: blobfish
+      POSTGRES_USER: blobfish
+      POSTGRES_PASSWORD: ${DB_PASSWORD:-blobfish}
+    ports:
+      - "${DB_PORT:-5433}:5432"
+    volumes:
+      - blobfish_postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U blobfish"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    restart: unless-stopped
+
+  app:
+    image: ghcr.io/codethebasics/blobfish-api:${BLOBFISH_IMAGE_TAG:-develop}
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    environment:
+      DB_URL: jdbc:postgresql://postgres:5432/blobfish
+      DB_USERNAME: blobfish
+      DB_PASSWORD: ${DB_PASSWORD:-blobfish}
+      BLOBFISH_JWT_SECRET: ${BLOBFISH_JWT_SECRET:-}
+      BLOBFISH_ENCRYPTION_KEY: ${BLOBFISH_ENCRYPTION_KEY:-}
+      BLOBFISH_CALLBACK_BASE_URL: ${BLOBFISH_CALLBACK_BASE_URL:-http://localhost:8090}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    ports:
+      - "${APP_PORT:-8090}:8080"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/actuator/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+    restart: unless-stopped
+
+volumes:
+  blobfish_postgres_data:

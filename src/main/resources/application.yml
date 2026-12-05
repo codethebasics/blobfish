@@ -1,0 +1,34 @@
+spring:
+  application:
+    name: blobfish-api
+  datasource:
+    url: ${DB_URL:jdbc:postgresql://localhost:5432/blobfish}
+    username: ${DB_USERNAME:blobfish}
+    password: ${DB_PASSWORD:blobfish}
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate
+  flyway:
+    enabled: true
+
+# Segredo de assinatura do JWT proprio do painel (ARCHITECTURE.md secao 6).
+# Sem default de proposito (AGENTS.md regra 11) - vem do .env ou do shell
+# de quem rodar o app.
+blobfish:
+  security:
+    jwt-secret: ${BLOBFISH_JWT_SECRET:}
+    jwt-ttl: PT8H
+    # Cifra api_key_bailey em repouso (ApiKeyBaileyConverter) - segredo
+    # proprio, nao reaproveita o jwt-secret (ARCHITECTURE.md secao 6).
+    encryption-key: ${BLOBFISH_ENCRYPTION_KEY:}
+  webhook:
+    # URL publica desta instancia do Blobfish, usada como callback_url
+    # ao assinar webhooks numa Bailey (ARCHITECTURE.md secao 4).
+    callback-base-url: ${BLOBFISH_CALLBACK_BASE_URL:http://localhost:8090}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
