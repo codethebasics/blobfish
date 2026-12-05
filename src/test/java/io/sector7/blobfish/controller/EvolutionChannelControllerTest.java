@@ -8,13 +8,16 @@ import io.sector7.blobfish.domain.Tenant;
 import io.sector7.blobfish.domain.TenantId;
 import io.sector7.blobfish.domain.User;
 import io.sector7.blobfish.domain.UserId;
+import io.sector7.blobfish.evolution.EvolutionConnectionState;
 import io.sector7.blobfish.repository.AgentRepository;
 import io.sector7.blobfish.repository.TenantRepository;
 import io.sector7.blobfish.repository.UserRepository;
 import io.sector7.blobfish.security.JwtService;
 import io.sector7.blobfish.support.AbstractIntegrationTest;
+import io.sector7.blobfish.support.FakeBaileyProvisioner;
 import io.sector7.blobfish.support.FakeEvolutionClient;
 import io.sector7.blobfish.support.FakeEvolutionClientConfig;
+import io.sector7.blobfish.support.FakeProvisioningConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -23,11 +26,12 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@Import(FakeEvolutionClientConfig.class)
+@Import({FakeEvolutionClientConfig.class, FakeProvisioningConfig.class})
 class EvolutionChannelControllerTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -51,9 +55,13 @@ class EvolutionChannelControllerTest extends AbstractIntegrationTest {
     @Autowired
     private FakeEvolutionClient evolutionClient;
 
+    @Autowired
+    private FakeBaileyProvisioner baileyProvisioner;
+
     @BeforeEach
-    void resetFake() {
+    void resetFakes() {
         evolutionClient.reset();
+        baileyProvisioner.reset();
     }
 
     private String tokenFor(Tenant tenant) {
@@ -142,5 +150,89 @@ class EvolutionChannelControllerTest extends AbstractIntegrationTest {
 
         mockMvc.perform(post("/v1/agents/" + agent.id().value() + "/channels/evolution"))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void consultarStatusAntesDeIniciarPareamentoDevolve422() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+
+        mockMvc.perform(get("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnprocessableEntity());
+    }
+
+    @Test
+    void consultarStatusAindaConectandoNaoReconfiguraABailey() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+
+        mockMvc.perform(post("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        evolutionClient.nextConnectionStateWillBe(EvolutionConnectionState.CONNECTING);
+
+        mockMvc.perform(get("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connection_state").value("CONNECTING"))
+                .andExpect(jsonPath("$.channel_enabled").value(false));
+
+        assertThat(baileyProvisioner.reconfigureCalls()).isEmpty();
+    }
+
+    @Test
+    void consultarStatusAoAbrirReconfiguraABaileyEHabilitaOCanal() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+
+        mockMvc.perform(post("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        evolutionClient.nextConnectionStateWillBe(EvolutionConnectionState.OPEN);
+
+        mockMvc.perform(get("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.connection_state").value("OPEN"))
+                .andExpect(jsonPath("$.channel_enabled").value(true));
+
+        assertThat(baileyProvisioner.reconfigureCalls()).hasSize(1);
+        var reconfigureRequest = baileyProvisioner.reconfigureCalls().get(0);
+        assertThat(reconfigureRequest.agentId()).isEqualTo(agent.id().value().toString());
+        assertThat(reconfigureRequest.appEnvironment())
+                .containsEntry("EVOLUTION_ENABLED", "true")
+                .containsEntry("EVOLUTION_INSTANCE_NAME", agent.id().value().toString());
+
+        Agent reloaded = agentRepository.findById(agent.id().value()).orElseThrow();
+        assertThat(reloaded.evolutionChannelEnabled()).isTrue();
+    }
+
+    @Test
+    void consultarStatusDepoisDeHabilitadoNaoReconfiguraDeNovo() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+
+        mockMvc.perform(post("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        evolutionClient.nextConnectionStateWillBe(EvolutionConnectionState.OPEN);
+
+        mockMvc.perform(get("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+        mockMvc.perform(get("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.channel_enabled").value(true));
+
+        assertThat(baileyProvisioner.reconfigureCalls()).hasSize(1);
     }
 }

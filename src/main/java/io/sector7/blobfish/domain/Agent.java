@@ -71,6 +71,17 @@ public class Agent {
     @Column(name = "evolution_api_key")
     private String evolutionApiKey;
 
+    /**
+     * Verdadeiro so depois que o pareamento concluiu
+     * (EvolutionConnectionState.OPEN) e o container da Bailey foi
+     * reconfigurado com as credenciais da instance
+     * (BaileyProvisioner#reconfigure) - antes disso a instance pode
+     * existir (evolutionInstanceName != null) mas a Bailey ainda nao
+     * sabe falar com ela.
+     */
+    @Column(name = "evolution_channel_enabled", nullable = false)
+    private boolean evolutionChannelEnabled;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -159,6 +170,15 @@ public class Agent {
     public void connectEvolutionChannel(String instanceName, String apiKey) {
         this.evolutionInstanceName = instanceName;
         this.evolutionApiKey = apiKey;
+    }
+
+    public boolean evolutionChannelEnabled() {
+        return evolutionChannelEnabled;
+    }
+
+    /** Pareamento concluiu e a Bailey ja foi reconfigurada pra falar com a instance Evolution. */
+    public void enableEvolutionChannel() {
+        this.evolutionChannelEnabled = true;
     }
 
     public Instant createdAt() {

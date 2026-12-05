@@ -140,6 +140,25 @@ class DockerCliBaileyProvisionerTest {
     }
 
     @Test
+    void reconfiguraPreservaEnvVarsAntigasNaoReinformadasENaoPrecisaDaDbPasswordDeNovo() throws Exception {
+        agentId = newAgentId();
+        String appContainer = "blobfish-agent-" + agentId + "-app";
+
+        Map<String, String> envOriginal = new java.util.HashMap<>(appStandinEnv());
+        envOriginal.put("ORIGINAL_MARKER", "mantenha-me");
+        provisioner.provision(new ProvisioningRequest(agentId, "17-alpine", "senha-de-teste", envOriginal));
+
+        // nem ORIGINAL_MARKER nem POSTGRES_PASSWORD/DB_PASSWORD sao
+        // reinformados aqui - dbPassword() e so um valor qualquer,
+        // ignorado pelo reconfigure (ver javadoc da interface).
+        provisioner.reconfigure(new ProvisioningRequest(
+                agentId, "17-alpine", "valor-irrelevante-ignorado", Map.of("EVOLUTION_ENABLED", "true")));
+
+        String appEnv = docker("inspect", "-f", "{{json .Config.Env}}", appContainer);
+        assertThat(appEnv).contains("ORIGINAL_MARKER=mantenha-me", "EVOLUTION_ENABLED=true", "DB_PASSWORD=senha-de-teste");
+    }
+
+    @Test
     void reconfigurarUmAgenteNuncaProvisionadoLancaExcecao() {
         agentId = newAgentId();
 

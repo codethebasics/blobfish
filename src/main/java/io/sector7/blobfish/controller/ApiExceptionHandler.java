@@ -6,6 +6,7 @@ import io.sector7.blobfish.bailey.InvalidWebhookSignatureException;
 import io.sector7.blobfish.domain.AgentNotProvisionedException;
 import io.sector7.blobfish.evolution.EvolutionChannelAlreadyConnectedException;
 import io.sector7.blobfish.evolution.EvolutionIntegrationException;
+import io.sector7.blobfish.evolution.EvolutionPairingNotStartedException;
 import io.sector7.blobfish.provisioning.BaileyProvisioningException;
 import io.sector7.blobfish.provisioning.MissingTenantAiKeysException;
 import org.springframework.http.HttpStatus;
@@ -73,6 +74,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(EvolutionIntegrationException.class)
     @ResponseStatus(HttpStatus.BAD_GATEWAY)
     public String handleEvolutionIntegration(EvolutionIntegrationException e) {
+        return e.getMessage();
+    }
+
+    @ExceptionHandler(EvolutionPairingNotStartedException.class)
+    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+    public String handleEvolutionPairingNotStarted(EvolutionPairingNotStartedException e) {
         return e.getMessage();
     }
 }
