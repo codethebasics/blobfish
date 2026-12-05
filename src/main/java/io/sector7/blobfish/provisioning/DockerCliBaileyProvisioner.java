@@ -106,6 +106,11 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
             command.add(entry.getKey() + "=" + entry.getValue());
         }
 
+        for (Map.Entry<String, String> entry : request.volumeMounts().entrySet()) {
+            command.add("-v");
+            command.add(entry.getKey() + ":" + entry.getValue() + ":ro");
+        }
+
         command.add("-p");
         command.add(appPort + ":8080");
         command.add(properties.imageRepository() + ":" + request.imageTag());

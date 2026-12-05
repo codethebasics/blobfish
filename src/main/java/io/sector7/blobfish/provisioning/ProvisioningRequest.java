@@ -12,14 +12,26 @@ import java.util.Objects;
  * (item "Geracao de credenciais da instancia" do M2). appEnvironment
  * sao variaveis de ambiente extras do container app (chaves de IA,
  * bootstrap API key etc.) - este provisionador nao sabe o que ha
- * dentro, so repassa.
+ * dentro, so repassa. volumeMounts: caminho no host -> caminho no
+ * container, sempre montado read-only (hoje o unico uso e o config
+ * por agente gerado por AgentConfigFileGenerator).
  */
-public record ProvisioningRequest(String agentId, String imageTag, String dbPassword, Map<String, String> appEnvironment) {
+public record ProvisioningRequest(
+        String agentId,
+        String imageTag,
+        String dbPassword,
+        Map<String, String> appEnvironment,
+        Map<String, String> volumeMounts) {
 
     public ProvisioningRequest {
         Objects.requireNonNull(agentId, "agentId");
         Objects.requireNonNull(imageTag, "imageTag");
         Objects.requireNonNull(dbPassword, "dbPassword");
         appEnvironment = Map.copyOf(Objects.requireNonNullElse(appEnvironment, Map.of()));
+        volumeMounts = Map.copyOf(Objects.requireNonNullElse(volumeMounts, Map.of()));
+    }
+
+    public ProvisioningRequest(String agentId, String imageTag, String dbPassword, Map<String, String> appEnvironment) {
+        this(agentId, imageTag, dbPassword, appEnvironment, Map.of());
     }
 }
