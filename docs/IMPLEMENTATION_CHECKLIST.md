@@ -66,13 +66,17 @@ contrato, escopo) é produzido pra quem mantém a Bailey implementar lá.
       salva.
 - [x] `GET /v1/agents` / `GET /v1/agents/{id}` — só do tenant logado.
 - [x] `DELETE /v1/agents/{id}` — remove o registro local.
-- [ ] `DELETE /v1/agents/{id}` cancela a assinatura do webhook na
-      Bailey antes de remover o registro local — bloqueado até agora
-      porque a Bailey não expõe um endpoint de cancelamento
-      (`INTEGRATION_GUIDE.md` seção 5 só documenta `POST`). Exige
-      guardar o `subscription_id` devolvido pela Bailey (coluna nova
-      em `agents`) e um endpoint novo do lado da Bailey —
-      `feature/agent-webhook-unsubscribe-on-delete`.
+- [x] Lado do Blobfish: guarda o `subscription_id` devolvido pela
+      Bailey (coluna `bailey_webhook_subscription_id`, `V2`) e chama
+      `DELETE /v1/webhooks/subscriptions/{id}` nela antes de remover o
+      agente — best-effort (se a Bailey recusar ou estiver fora do
+      ar, loga e remove o registro local assim mesmo, não trava o
+      tenant) — `feature/agent-webhook-unsubscribe-on-delete`.
+- [ ] Lado da Bailey: expor `DELETE /v1/webhooks/subscriptions/{id}`
+      — hoje não existe (`INTEGRATION_GUIDE.md` seção 5 só documenta
+      `POST`), então toda chamada acima recebe 404 e a assinatura
+      fica órfã do lado de lá até esse endpoint existir. Bloqueado —
+      depende de quem mantém a Bailey (resumo entregue em separado).
 - [x] Client HTTP pra Bailey: interface própria (`BaileyClient`),
       implementação real via `RestClient` + fake/mock nos testes —
       nenhum teste chama uma Bailey de verdade (`AGENTS.md`).
@@ -109,5 +113,6 @@ contrato, escopo) é produzido pra quem mantém a Bailey implementar lá.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-webhook-unsubscribe-on-delete` | Ao remover um agente, o Blobfish agora tenta cancelar a assinatura do webhook na Bailey (guarda o `subscription_id` desde a criação, coluna nova `V2__agents_webhook_subscription_id.sql`). Best-effort: falha ao cancelar não bloqueia a remoção local. Resolve a dívida deixada no M1 do lado do Blobfish — o lado da Bailey (o endpoint `DELETE` em si) continua pendente, ver item acima e resumo entregue à parte. `mvn verify` passando (16 testes). |
 | 2026-12-04 | master | M1 completo: infraestrutura base, tenants/usuários/login JWT, isolamento por tenant, CRUD de agentes + `BaileyClient`, ingestão de eventos com HMAC + idempotência, métricas por agente/tenant, CI. `mvn verify` passando (15 testes). Gap conhecido: `DELETE /v1/agents/{id}` não cancela a assinatura na Bailey (ver nota na seção Agentes). |
 | — | — | (Entrada anterior, pré-M1): só `AGENTS.md` e docs de arquitetura criados até aqui. |
