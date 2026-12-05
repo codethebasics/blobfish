@@ -344,9 +344,13 @@ Cloud API abaixo.
 
 ### WhatsApp Cloud API (Embedded Signup da Meta)
 
-- [ ] Config da aplicação Meta do próprio Blobfish (App ID/App
-      Secret) — segredo de infraestrutura do Blobfish, não por agente
-      — `feature/meta-app-config`.
+- [x] Config da aplicação Meta do próprio Blobfish: `MetaProperties`
+      (`blobfish.meta.app-id`/`app-secret`, sem default de propósito —
+      segredo de infraestrutura do Blobfish, não por agente, mesmo
+      padrão de `blobfish.evolution.*`) + `graph-api-base-url` (não é
+      segredo, default `https://graph.facebook.com/v21.0`). Ainda sem
+      nenhum client usando isso — preparação pro próximo item —
+      `feature/meta-app-config`.
 - [ ] `MetaGraphClient` (porta + implementação real via `RestClient`,
       fake nos testes): troca o `code` do Embedded Signup por um
       token de longa duração, descobre `phone_number_id`/`waba_id`, e
@@ -371,6 +375,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/meta-app-config` | Primeiro item da seção WhatsApp Cloud API do M3: `MetaProperties` (App ID/App Secret do app Meta do próprio Blobfish, sem default — mesmo padrão de `blobfish.evolution.*`) + URL base da Graph API (default `v21.0`, não é segredo). Preparação pro `MetaGraphClient` (item seguinte) — ainda sem nenhum client usando essa config. `mvn verify` passando (65 testes). |
 | 2026-12-05 | `feature/agent-evolution-deprovision` | Sexto e último item da seção Evolution do M3 — **Evolution completo**. `EvolutionClient.deleteInstance` (`DELETE /instance/delete/{nome}`, endpoint confirmado contra a documentação oficial antes de implementar). Novo `DELETE /v1/agents/{id}/channels/evolution` desconecta o canal (remove a instance best-effort, volta o agente a "nunca pareado"); `AgentService.deleteForTenant` também remove a instance ao deletar o agente, mesmo espírito best-effort já usado pro webhook/container. Limitação deliberada: desconectar não desfaz a reconfiguração da Bailey (container mantém o env antigo até um novo pareamento). `mvn verify` passando (65 testes). |
 | 2026-12-05 | `feature/agent-evolution-pairing-complete` | Quinto item do M3: `GET /v1/agents/{id}/channels/evolution` consulta o status do pareamento e, na primeira vez que vê `OPEN`, reconfigura o container `app` com as credenciais da instance e habilita o canal (`Agent.evolutionChannelEnabled`, `V5`) — chamadas seguintes não recriam o container. Resolveu a pendência deixada no item anterior redesenhando `BaileyProvisioner.reconfigure()`: em vez de exigir a mesma `dbPassword` do provisionamento original de volta, recupera-a do ambiente do container antigo (`docker inspect`) e mescla o env novo com o antigo, preservando chaves de IA e bootstrap key que antes eram perdidas a cada reconfiguração. `mvn verify` passando (60 testes). |
 | 2026-12-05 | `feature/agent-evolution-pairing-start` | Quarto item do M3: `POST /v1/agents/{id}/channels/evolution` cria a `instance` na Evolution e guarda a credencial no agente. Guard-rails: `422` pra agente não provisionado, `409` pra instance já criada. Resposta nunca expõe a api key da instance. `mvn verify` passando (55 testes). |
