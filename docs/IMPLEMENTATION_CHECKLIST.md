@@ -299,8 +299,14 @@ primeiro — não depende de verificação de negócio externa):
       lugar nenhum, vai precisar ser resolvido lá. Testado contra o
       Docker real (postgres mantém o mesmo container id, app ganha um
       novo mas na mesma porta) — `feature/bailey-provisioner-reconfigure`.
-- [ ] `POST /v1/agents/{id}/channels/evolution` inicia o pareamento:
-      cria a `instance`, devolve o QR pro painel mostrar —
+- [x] `POST /v1/agents/{id}/channels/evolution` inicia o pareamento:
+      `EvolutionChannelService.startPairing` cria a `instance` e
+      guarda a credencial no agente (`Agent.connectEvolutionChannel`)
+      — o canal ainda não fica "ligado" de verdade, isso só acontece
+      quando o pareamento conclui (item abaixo). Guard-rails: `422`
+      se o agente não for provisionado, `409` se já tiver uma
+      `instance` criada. `EvolutionPairingResponse` nunca expõe a api
+      key da instance — só `instance_name`/`qr_code_base64` —
       `feature/agent-evolution-pairing-start`.
 - [ ] Endpoint/polling de status de conexão; ao conectar, reconfigura
       o agente (liga o canal, recria o container `app` via item
@@ -345,6 +351,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-evolution-pairing-start` | Quarto item do M3: `POST /v1/agents/{id}/channels/evolution` cria a `instance` na Evolution e guarda a credencial no agente. Guard-rails: `422` pra agente não provisionado, `409` pra instance já criada. Resposta nunca expõe a api key da instance. `mvn verify` passando (55 testes). |
 | 2026-12-05 | `feature/bailey-provisioner-reconfigure` | Terceiro item do M3: `BaileyProvisioner.reconfigure()` recria só o container `app` (env/volumes novos), mantendo `postgres` e a porta do host intactos. Achou uma tensão com decisão anterior do M2 (`dbPassword` não persistida) — documentado como pendência explícita pro próximo item que de fato chama `reconfigure()`. Testado contra o Docker real. `mvn verify` passando (50 testes). |
 | 2026-12-05 | `feature/agent-evolution-credentials` | Segundo item do M3: `Agent` ganha `evolutionInstanceName`/`evolutionApiKey` (coluna nova `V4`, cifrada). `ApiKeyBaileyConverter` renomeado pra `EncryptedStringConverter` e reaproveitado (lógica já era genérica) em vez de duplicar a classe pra um segundo campo. `mvn verify` passando (48 testes). |
 | 2026-12-05 | `feature/evolution-client` | Primeiro item do M3: `EvolutionClient` cria uma `instance` no servidor Evolution compartilhado (ADR 0002) e checa o status de pareamento. Shape da resposta conferido contra a documentação oficial da Evolution antes de implementar. `mvn verify` passando (46 testes). |
