@@ -35,6 +35,9 @@ blobfish:
     # volume (AgentConfigFileGenerator) - precisa ser um caminho que o
     # daemon Docker consiga montar.
     agent-config-directory: ${BLOBFISH_AGENT_CONFIG_DIR:${java.io.tmpdir}/blobfish-agent-configs}
+    # Tag usada ao provisionar um agente novo - mesmo default "develop"
+    # do docker-compose.yml da Bailey ("latest" ainda nao existe la).
+    default-image-tag: ${BLOBFISH_BAILEY_IMAGE_TAG:develop}
 
 management:
   endpoints:

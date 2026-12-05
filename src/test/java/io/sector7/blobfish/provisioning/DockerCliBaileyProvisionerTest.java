@@ -24,7 +24,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class DockerCliBaileyProvisionerTest {
 
-    private final BaileyProvisioningProperties properties = new BaileyProvisioningProperties("postgres", System.getProperty("java.io.tmpdir"));
+    private final BaileyProvisioningProperties properties = new BaileyProvisioningProperties("postgres", System.getProperty("java.io.tmpdir"), "17-alpine");
     private final DockerCliBaileyProvisioner provisioner = new DockerCliBaileyProvisioner(properties);
 
     @TempDir

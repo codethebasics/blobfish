@@ -12,6 +12,9 @@ import io.sector7.blobfish.security.JwtService;
 import io.sector7.blobfish.support.AbstractIntegrationTest;
 import io.sector7.blobfish.support.FakeBaileyClient;
 import io.sector7.blobfish.support.FakeBaileyClientConfig;
+import io.sector7.blobfish.support.FakeBaileyHealthChecker;
+import io.sector7.blobfish.support.FakeBaileyProvisioner;
+import io.sector7.blobfish.support.FakeProvisioningConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +29,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@Import(FakeBaileyClientConfig.class)
+@Import({FakeBaileyClientConfig.class, FakeProvisioningConfig.class})
 class AgentControllerTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -50,9 +53,17 @@ class AgentControllerTest extends AbstractIntegrationTest {
     @Autowired
     private FakeBaileyClient baileyClient;
 
+    @Autowired
+    private FakeBaileyProvisioner baileyProvisioner;
+
+    @Autowired
+    private FakeBaileyHealthChecker baileyHealthChecker;
+
     @BeforeEach
-    void resetFakeBaileyClient() {
+    void resetFakes() {
         baileyClient.reset();
+        baileyProvisioner.reset();
+        baileyHealthChecker.reset();
     }
 
     private String tokenFor(Tenant tenant) {
@@ -182,5 +193,91 @@ class AgentControllerTest extends AbstractIntegrationTest {
 
         mockMvc.perform(get("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void criaAgenteProvisionadoProvisionaChecaSaudeEAssinaWebhook() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+
+        String response = mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao","anthropic_api_key":"chave-anthropic","openai_api_key":"chave-openai"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("CONNECTED"))
+                .andReturn().getResponse().getContentAsString();
+        String agentId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        assertThat(baileyProvisioner.provisionCalls()).hasSize(1);
+        var request = baileyProvisioner.provisionCalls().getFirst();
+        assertThat(request.agentId()).isEqualTo(agentId);
+        assertThat(request.appEnvironment()).containsEntry("ANTHROPIC_API_KEY", "chave-anthropic");
+        assertThat(request.appEnvironment()).containsEntry("OPENAI_API_KEY", "chave-openai");
+        assertThat(request.appEnvironment()).containsKey("BAILEY_SECURITY_BOOTSTRAP_API_KEY");
+        assertThat(request.volumeMounts()).containsValue("/config/bot.yml");
+
+        assertThat(baileyHealthChecker.checkedBaseUrls()).hasSize(1);
+
+        assertThat(baileyClient.calls()).hasSize(1);
+        String bootstrapKeyUsado = baileyClient.calls().getFirst().apiKeyBailey();
+        assertThat(request.appEnvironment()).containsEntry("BAILEY_SECURITY_BOOTSTRAP_API_KEY", bootstrapKeyUsado);
+    }
+
+    @Test
+    void criarAgenteProvisionadoSemChavesDeIaDevolve422ENaoProvisionaNada() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+
+        mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao"}
+                                """))
+                .andExpect(status().isUnprocessableEntity());
+
+        assertThat(baileyProvisioner.provisionCalls()).isEmpty();
+        assertThat(agentRepository.findAllByTenantId(tenant.id().value())).isEmpty();
+    }
+
+    @Test
+    void falhaNoProvisionamentoDevolve502ENaoSalvaAgente() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        baileyProvisioner.rejectNextProvision();
+
+        mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao","anthropic_api_key":"chave-anthropic","openai_api_key":"chave-openai"}
+                                """))
+                .andExpect(status().isBadGateway());
+
+        assertThat(agentRepository.findAllByTenantId(tenant.id().value())).isEmpty();
+        assertThat(baileyClient.calls()).isEmpty();
+    }
+
+    @Test
+    void falhaNoHealthCheckDesprovisionaENaoSalvaAgente() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        baileyHealthChecker.rejectNextCheck();
+
+        mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao","anthropic_api_key":"chave-anthropic","openai_api_key":"chave-openai"}
+                                """))
+                .andExpect(status().isBadGateway());
+
+        String agentId = baileyProvisioner.provisionCalls().getFirst().agentId();
+        assertThat(baileyProvisioner.deprovisionedAgentIds()).containsExactly(agentId);
+        assertThat(agentRepository.findAllByTenantId(tenant.id().value())).isEmpty();
+        assertThat(baileyClient.calls()).isEmpty();
     }
 }

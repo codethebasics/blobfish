@@ -10,7 +10,10 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * por volume (AgentConfigFileGenerator) - precisa ser um caminho que o
  * daemon Docker consiga montar (em Docker Desktop, qualquer caminho
  * sob o perfil do usuario funciona sem configuracao extra).
+ * defaultImageTag e a tag usada ao provisionar um agente novo (mesmo
+ * default "develop" do docker-compose.yml da Bailey - "latest" ainda
+ * nao existe, so passa a existir no primeiro marco tagueado dela).
  */
 @ConfigurationProperties(prefix = "blobfish.provisioning")
-public record BaileyProvisioningProperties(String imageRepository, String agentConfigDirectory) {
+public record BaileyProvisioningProperties(String imageRepository, String agentConfigDirectory, String defaultImageTag) {
 }

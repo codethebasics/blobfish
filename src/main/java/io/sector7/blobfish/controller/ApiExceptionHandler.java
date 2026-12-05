@@ -3,6 +3,8 @@ package io.sector7.blobfish.controller;
 import io.sector7.blobfish.bailey.BaileyIntegrationException;
 import io.sector7.blobfish.bailey.BaileyUnauthorizedException;
 import io.sector7.blobfish.bailey.InvalidWebhookSignatureException;
+import io.sector7.blobfish.provisioning.BaileyProvisioningException;
+import io.sector7.blobfish.provisioning.MissingTenantAiKeysException;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
@@ -38,6 +40,18 @@ public class ApiExceptionHandler {
     @ExceptionHandler(BaileyIntegrationException.class)
     @ResponseStatus(HttpStatus.BAD_GATEWAY)
     public String handleBaileyIntegration(BaileyIntegrationException e) {
+        return e.getMessage();
+    }
+
+    @ExceptionHandler(MissingTenantAiKeysException.class)
+    @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
+    public String handleMissingTenantAiKeys(MissingTenantAiKeysException e) {
+        return e.getMessage();
+    }
+
+    @ExceptionHandler(BaileyProvisioningException.class)
+    @ResponseStatus(HttpStatus.BAD_GATEWAY)
+    public String handleBaileyProvisioning(BaileyProvisioningException e) {
         return e.getMessage();
     }
 }

@@ -37,6 +37,19 @@ services:
       BLOBFISH_JWT_SECRET: ${BLOBFISH_JWT_SECRET:-}
       BLOBFISH_ENCRYPTION_KEY: ${BLOBFISH_ENCRYPTION_KEY:-}
       BLOBFISH_CALLBACK_BASE_URL: ${BLOBFISH_CALLBACK_BASE_URL:-http://localhost:8090}
+      BLOBFISH_BAILEY_IMAGE_REPOSITORY: ${BLOBFISH_BAILEY_IMAGE_REPOSITORY:-ghcr.io/codethebasics/bailey}
+      BLOBFISH_BAILEY_IMAGE_TAG: ${BLOBFISH_BAILEY_IMAGE_TAG:-develop}
+      BLOBFISH_AGENT_CONFIG_DIR: ${BLOBFISH_AGENT_CONFIG_DIR:-}
+    # M2 (provisionamento automatizado): BaileyProvisioner fala com o
+    # Docker do HOST via o CLI `docker` - rodando o Blobfish dentro
+    # deste container, isso exige montar o socket do Docker (e o
+    # proprio binario `docker`, que nao esta na imagem por padrao).
+    # Nao habilitado aqui ainda - quem for exercitar M2 com o Blobfish
+    # containerizado precisa resolver isso (ou rodar o Blobfish fora
+    # de container, com acesso direto ao Docker do host, mais simples
+    # pra desenvolvimento).
+    # volumes:
+    #   - /var/run/docker.sock:/var/run/docker.sock
     depends_on:
       postgres:
         condition: service_healthy

@@ -20,9 +20,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * imagem real da Bailey e responsabilidade do teste de ponta a ponta
  * (item futuro do M2), nao deste.
  */
-class BaileyHealthCheckerTest {
+class HttpBaileyHealthCheckerTest {
 
-    private final BaileyHealthChecker checker = new BaileyHealthChecker();
+    private final HttpBaileyHealthChecker checker = new HttpBaileyHealthChecker();
 
     private HttpServer server;
 

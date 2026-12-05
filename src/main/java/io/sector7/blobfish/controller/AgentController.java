@@ -31,8 +31,10 @@ public class AgentController {
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public AgentResponse create(@Valid @RequestBody CreateAgentRequest request) {
-        var agent = agentService.create(
-                CurrentPrincipal.get().tenantId(), request.name(), request.baseUrl(), request.apiKeyBailey());
+        var tenantId = CurrentPrincipal.get().tenantId();
+        var agent = request.isManualRegistration()
+                ? agentService.create(tenantId, request.name(), request.baseUrl(), request.apiKeyBailey())
+                : agentService.createProvisioned(tenantId, request.name(), request.anthropicApiKey(), request.openAiApiKey());
         return AgentResponse.from(agent);
     }
 
