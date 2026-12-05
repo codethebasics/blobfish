@@ -287,19 +287,30 @@ primeiro — não depende de verificação de negócio externa):
       um campo só) em vez de duplicar a classe. Novo método
       `Agent.connectEvolutionChannel(...)`, testado contra Postgres
       real (round-trip cifrado) — `feature/agent-evolution-credentials`.
-- [ ] `BaileyProvisioner` ganha a capacidade de reconfigurar: recria
-      **só** o container `app` com variáveis de ambiente novas, sem
-      tocar no `postgres` (que continua rodando com os mesmos dados)
-      — necessário pra injetar `EVOLUTION_ENABLED`/credenciais numa
-      instância já provisionada. Reaproveitado pelo WhatsApp Cloud
-      API abaixo, não construir de novo lá —
-      `feature/bailey-provisioner-reconfigure`.
+- [x] `BaileyProvisioner.reconfigure()`: recria **só** o container
+      `app` com `appEnvironment`/`volumeMounts` novos, sem tocar no
+      `postgres` (continua rodando com os mesmos dados) — necessário
+      pra injetar `EVOLUTION_ENABLED`/credenciais numa instância já
+      provisionada. Mantém a mesma porta do host (resolvida via
+      `docker inspect`, não escolhida de novo) — `Agent.baseUrl` não
+      muda a cada reconfiguração. **Nota pro próximo item que
+      efetivamente usa isso**: `request.dbPassword()` precisa ser a
+      mesma senha do `provision()` original — ainda não persistida em
+      lugar nenhum, vai precisar ser resolvido lá. Testado contra o
+      Docker real (postgres mantém o mesmo container id, app ganha um
+      novo mas na mesma porta) — `feature/bailey-provisioner-reconfigure`.
 - [ ] `POST /v1/agents/{id}/channels/evolution` inicia o pareamento:
       cria a `instance`, devolve o QR pro painel mostrar —
       `feature/agent-evolution-pairing-start`.
 - [ ] Endpoint/polling de status de conexão; ao conectar, reconfigura
       o agente (liga o canal, recria o container `app` via item
-      acima) — `feature/agent-evolution-pairing-complete`.
+      acima). **Precisa resolver antes**: `reconfigure()` exige a
+      mesma `dbPassword` do provisionamento original, que hoje não é
+      persistida em lugar nenhum (decisão deliberada no item
+      `ProvisioningCredentialsGenerator` — fazia sentido antes de
+      existir reconfiguração) — provavelmente vai precisar de uma
+      coluna nova cifrada em `agents` —
+      `feature/agent-evolution-pairing-complete`.
 - [ ] Decomissionamento: ao desconectar o canal ou deletar o agente,
       remove a `instance` Evolution também (best-effort, mesmo
       espírito do `deprovision` do M2) —
@@ -334,6 +345,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/bailey-provisioner-reconfigure` | Terceiro item do M3: `BaileyProvisioner.reconfigure()` recria só o container `app` (env/volumes novos), mantendo `postgres` e a porta do host intactos. Achou uma tensão com decisão anterior do M2 (`dbPassword` não persistida) — documentado como pendência explícita pro próximo item que de fato chama `reconfigure()`. Testado contra o Docker real. `mvn verify` passando (50 testes). |
 | 2026-12-05 | `feature/agent-evolution-credentials` | Segundo item do M3: `Agent` ganha `evolutionInstanceName`/`evolutionApiKey` (coluna nova `V4`, cifrada). `ApiKeyBaileyConverter` renomeado pra `EncryptedStringConverter` e reaproveitado (lógica já era genérica) em vez de duplicar a classe pra um segundo campo. `mvn verify` passando (48 testes). |
 | 2026-12-05 | `feature/evolution-client` | Primeiro item do M3: `EvolutionClient` cria uma `instance` no servidor Evolution compartilhado (ADR 0002) e checa o status de pareamento. Shape da resposta conferido contra a documentação oficial da Evolution antes de implementar. `mvn verify` passando (46 testes). |
 | 2026-12-05 | `feature/agent-deprovision-on-delete` | Sétimo e último item do M2 — **M2 completo**. `Agent.provisioned` (`V3`) distingue agente provisionado de registrado; `DELETE /v1/agents/{id}` também derruba o container quando aplicável. Teste de ponta a ponta sobe a imagem real da Bailey via Docker de verdade (prova Flyway/BotBootstrap/config-por-volume/health real) — no processo, achou e corrigiu um bug real no `DockerCliBaileyProvisioner` (DB_URL por nome de container dependia do DNS embutido do Docker, que tem um bug conhecido neste ambiente Docker Desktop+WSL2; trocado por IP direto via `docker inspect`). Limitação deliberada: smoke test real e entrega de webhook não exercitados de ponta a ponta (sem credenciais de IA reais neste ambiente) — continuam cobertos por fakes em `AgentControllerTest`. `mvn verify` passando (43 testes). |
