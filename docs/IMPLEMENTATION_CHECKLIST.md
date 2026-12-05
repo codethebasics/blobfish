@@ -168,13 +168,17 @@ de criação, depois decomissionamento):
       testada contra um `HttpServer` do JDK, não um container real; a
       prova com a imagem de verdade é o teste de ponta a ponta (último
       item deste marco) — `feature/bailey-provisioning-healthcheck`.
-- [ ] `POST /v1/agents` ganha um modo "provisionar" (sem `base_url`/
-      `api_key_bailey` informados pelo usuário; recebe em vez disso
-      `anthropic_api_key`/`openai_api_key` do tenant, BYOK): Blobfish
-      provisiona a instância (itens acima), usa a
-      `BAILEY_SECURITY_BOOTSTRAP_API_KEY` gerada como a
-      `api_key_bailey` do agente, e reaproveita o fluxo de assinatura
-      de webhook que já existe desde M1 —
+- [x] `POST /v1/agents` ganha um modo "provisionar": mesmo endpoint,
+      escolhido por forma (`CreateAgentRequest.isManualRegistration()`
+      — sem `base_url`/`api_key_bailey`, recebe `anthropic_api_key`/
+      `openai_api_key` do tenant, BYOK). `AgentService.createProvisioned`
+      junta tudo dos itens acima: gera credenciais, escreve o config,
+      provisiona, espera saudável, e reaproveita o mesmo
+      `subscribeAndSave` do registro manual (extraído do `create()`
+      existente). Rollback (`deprovision`) se qualquer etapa falhar
+      depois que os containers já subiram. `BaileyHealthChecker`
+      virou interface (`HttpBaileyHealthChecker` é a implementação
+      real) pra poder ser fake nos testes de orquestração —
       `feature/agent-provisioned-creation`.
 - [ ] Smoke test automático pós-provisionamento: um `POST /v1/messages`
       sintético (`PROVISIONING_RUNBOOK.md`, passo 5) antes de marcar o
@@ -203,6 +207,7 @@ de criação, depois decomissionamento):
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-provisioned-creation` | Quinto item do M2: `POST /v1/agents` ganha o modo provisionar no mesmo endpoint, decidido pela forma do payload. `AgentService.createProvisioned` junta provisioner + config template + credenciais + health check num fluxo real, com rollback automático em falha. `BaileyHealthChecker` extraído como interface (`HttpBaileyHealthChecker` real) pra ter fake nos testes de orquestração. `mvn verify` passando (41 testes). |
 | 2026-12-05 | `feature/bailey-provisioning-healthcheck` | Quarto item do M2: `BaileyHealthChecker` faz polling de `/actuator/health` até responder 200, mesmo contrato do healthcheck do `docker-compose.yml` da Bailey, checado do host. Testado contra um `HttpServer` do JDK (Docker-agnóstica de propósito), não a imagem real — essa prova fica pro teste de ponta a ponta. `mvn verify` passando (36 testes). |
 | 2026-12-05 | `feature/bailey-instance-credentials` | Terceiro item do M2: `ProvisioningCredentialsGenerator` gera `BAILEY_SECURITY_BOOTSTRAP_API_KEY` forte e `DB_PASSWORD` interno, repassa as chaves de IA do tenant (BYOK) sem guardá-las além do necessário. Falha claro (`MissingTenantAiKeysException`) antes de provisionar se faltar alguma chave. `mvn verify` passando (32 testes). |
 | 2026-12-05 | `feature/bailey-agent-config-template` | Segundo item do M2: `BotConfigYaml`/`AgentConfigFileGenerator` geram o fragmento `bailey.bot` por agente (prompt mínimo padrão quando omitido) e o `BaileyProvisioner` ganhou `volumeMounts` pra montá-lo via `SPRING_CONFIG_ADDITIONAL_LOCATION`. Provado de ponta a ponta contra o Docker real. `mvn verify` passando (28 testes). |
