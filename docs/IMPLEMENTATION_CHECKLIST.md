@@ -308,15 +308,22 @@ primeiro — não depende de verificação de negócio externa):
       `instance` criada. `EvolutionPairingResponse` nunca expõe a api
       key da instance — só `instance_name`/`qr_code_base64` —
       `feature/agent-evolution-pairing-start`.
-- [ ] Endpoint/polling de status de conexão; ao conectar, reconfigura
-      o agente (liga o canal, recria o container `app` via item
-      acima). **Precisa resolver antes**: `reconfigure()` exige a
-      mesma `dbPassword` do provisionamento original, que hoje não é
-      persistida em lugar nenhum (decisão deliberada no item
-      `ProvisioningCredentialsGenerator` — fazia sentido antes de
-      existir reconfiguração) — provavelmente vai precisar de uma
-      coluna nova cifrada em `agents` —
-      `feature/agent-evolution-pairing-complete`.
+- [x] `GET /v1/agents/{id}/channels/evolution`: polling de status de
+      conexão. `EvolutionChannelService.checkPairingStatus` consulta
+      `EvolutionClient.connectionState`; na primeira vez que vê
+      `OPEN`, reconfigura o container `app` (env
+      `EVOLUTION_ENABLED`/`EVOLUTION_BASE_URL`/`EVOLUTION_INSTANCE_NAME`/
+      `EVOLUTION_API_KEY` + remonta o mesmo `bot.yml` via
+      `AgentConfigFileGenerator.resolvePath`) e marca
+      `Agent.evolutionChannelEnabled` (coluna nova `V5`) — chamadas
+      seguintes só consultam o estado, não recriam o container de
+      novo. **Pendência do item anterior resolvida nesta branch, sem
+      precisar de coluna nova pra senha**: `BaileyProvisioner.reconfigure()`
+      foi redesenhado pra recuperar `DB_PASSWORD` do ambiente do
+      container antigo (`docker inspect`) em vez de exigir a mesma
+      senha de volta, e agora mescla o env novo com o antigo (não
+      sobrescreve mais `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`/bootstrap
+      key a cada reconfiguração) — `feature/agent-evolution-pairing-complete`.
 - [ ] Decomissionamento: ao desconectar o canal ou deletar o agente,
       remove a `instance` Evolution também (best-effort, mesmo
       espírito do `deprovision` do M2) —
@@ -351,6 +358,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-evolution-pairing-complete` | Quinto item do M3: `GET /v1/agents/{id}/channels/evolution` consulta o status do pareamento e, na primeira vez que vê `OPEN`, reconfigura o container `app` com as credenciais da instance e habilita o canal (`Agent.evolutionChannelEnabled`, `V5`) — chamadas seguintes não recriam o container. Resolveu a pendência deixada no item anterior redesenhando `BaileyProvisioner.reconfigure()`: em vez de exigir a mesma `dbPassword` do provisionamento original de volta, recupera-a do ambiente do container antigo (`docker inspect`) e mescla o env novo com o antigo, preservando chaves de IA e bootstrap key que antes eram perdidas a cada reconfiguração. `mvn verify` passando (60 testes). |
 | 2026-12-05 | `feature/agent-evolution-pairing-start` | Quarto item do M3: `POST /v1/agents/{id}/channels/evolution` cria a `instance` na Evolution e guarda a credencial no agente. Guard-rails: `422` pra agente não provisionado, `409` pra instance já criada. Resposta nunca expõe a api key da instance. `mvn verify` passando (55 testes). |
 | 2026-12-05 | `feature/bailey-provisioner-reconfigure` | Terceiro item do M3: `BaileyProvisioner.reconfigure()` recria só o container `app` (env/volumes novos), mantendo `postgres` e a porta do host intactos. Achou uma tensão com decisão anterior do M2 (`dbPassword` não persistida) — documentado como pendência explícita pro próximo item que de fato chama `reconfigure()`. Testado contra o Docker real. `mvn verify` passando (50 testes). |
 | 2026-12-05 | `feature/agent-evolution-credentials` | Segundo item do M3: `Agent` ganha `evolutionInstanceName`/`evolutionApiKey` (coluna nova `V4`, cifrada). `ApiKeyBaileyConverter` renomeado pra `EncryptedStringConverter` e reaproveitado (lógica já era genérica) em vez de duplicar a classe pra um segundo campo. `mvn verify` passando (48 testes). |
