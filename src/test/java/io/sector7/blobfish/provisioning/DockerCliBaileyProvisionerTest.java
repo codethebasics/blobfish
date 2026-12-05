@@ -110,6 +110,46 @@ class DockerCliBaileyProvisionerTest {
         assertThat(contentInsideContainer).isEqualTo(yaml);
     }
 
+    @Test
+    void reconfiguraRecriaSoOContainerAppMantendoPostgresEAPorta() throws Exception {
+        agentId = newAgentId();
+        String postgresContainer = "blobfish-agent-" + agentId + "-postgres";
+        String appContainer = "blobfish-agent-" + agentId + "-app";
+
+        ProvisionedBaileyInstance original = provisioner.provision(
+                new ProvisioningRequest(agentId, "17-alpine", "senha-de-teste", appStandinEnv()));
+
+        String postgresContainerIdAntes = docker("inspect", "-f", "{{.Id}}", postgresContainer).trim();
+        String appContainerIdAntes = docker("inspect", "-f", "{{.Id}}", appContainer).trim();
+
+        Map<String, String> novoEnv = new java.util.HashMap<>(appStandinEnv());
+        novoEnv.put("EVOLUTION_ENABLED", "true");
+        ProvisionedBaileyInstance reconfigured = provisioner.reconfigure(
+                new ProvisioningRequest(agentId, "17-alpine", "senha-de-teste", novoEnv));
+
+        assertThat(reconfigured.appPort()).isEqualTo(original.appPort());
+        assertThat(reconfigured.baseUrl()).isEqualTo(original.baseUrl());
+
+        assertThat(docker("inspect", "-f", "{{.Id}}", postgresContainer).trim()).isEqualTo(postgresContainerIdAntes);
+        assertThat(docker("inspect", "-f", "{{.Id}}", appContainer).trim()).isNotEqualTo(appContainerIdAntes);
+        assertThat(isContainerRunning(postgresContainer)).isTrue();
+        assertThat(isContainerRunning(appContainer)).isTrue();
+
+        String appEnv = docker("inspect", "-f", "{{json .Config.Env}}", appContainer);
+        assertThat(appEnv).contains("EVOLUTION_ENABLED=true");
+    }
+
+    @Test
+    void reconfigurarUmAgenteNuncaProvisionadoLancaExcecao() {
+        agentId = newAgentId();
+
+        assertThatThrownBy(() -> provisioner.reconfigure(
+                new ProvisioningRequest(agentId, "17-alpine", "senha-de-teste", appStandinEnv())))
+                .isInstanceOf(BaileyProvisioningException.class);
+
+        agentId = null; // nada foi criado, nada a limpar
+    }
+
     private static String newAgentId() {
         return "test-" + UUID.randomUUID();
     }
