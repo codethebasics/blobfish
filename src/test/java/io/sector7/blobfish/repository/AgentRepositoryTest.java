@@ -51,4 +51,27 @@ class AgentRepositoryTest extends AbstractIntegrationTest {
         assertThat(reloaded.evolutionInstanceName()).isNull();
         assertThat(reloaded.evolutionApiKey()).isNull();
     }
+
+    @Test
+    void credenciaisDoCanalWhatsAppCloudSobrevivemAoRoundTripCifradas() {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        Agent agent = new Agent(AgentId.newId(), tenant.id(), "Recepcao", "https://bailey.com",
+                "chave-bailey", "segredo-webhook", AgentStatus.CONNECTED);
+
+        assertThat(agent.whatsAppPhoneNumberId()).isNull();
+        assertThat(agent.whatsAppWabaId()).isNull();
+        assertThat(agent.whatsAppAccessToken()).isNull();
+        assertThat(agent.whatsAppVerifyToken()).isNull();
+
+        agent.connectWhatsAppCloudChannel("phone-123", "waba-456", "token-de-negocio", "verify-token-gerado");
+        agentRepository.save(agent);
+        agentRepository.flush();
+
+        Agent reloaded = agentRepository.findById(agent.id().value()).orElseThrow();
+
+        assertThat(reloaded.whatsAppPhoneNumberId()).isEqualTo("phone-123");
+        assertThat(reloaded.whatsAppWabaId()).isEqualTo("waba-456");
+        assertThat(reloaded.whatsAppAccessToken()).isEqualTo("token-de-negocio");
+        assertThat(reloaded.whatsAppVerifyToken()).isEqualTo("verify-token-gerado");
+    }
 }
