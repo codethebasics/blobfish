@@ -10,9 +10,11 @@ import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -31,6 +33,7 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
     private static final Pattern VALID_AGENT_ID = Pattern.compile("[a-zA-Z0-9][a-zA-Z0-9_.-]+");
     private static final Pattern IP_ADDRESS_IN_NETWORK_SETTINGS = Pattern.compile("\"IPAddress\":\"([^\"]+)\"");
     private static final Pattern HOST_PORT_IN_PORT_BINDINGS = Pattern.compile("\"HostPort\":\"(\\d+)\"");
+    private static final Pattern ENV_ENTRY = Pattern.compile("\"([^\"=]+)=([^\"]*)\"");
     private static final String POSTGRES_IMAGE = "pgvector/pgvector:pg17";
     private static final Duration COMMAND_TIMEOUT = Duration.ofSeconds(60);
     private static final Duration POSTGRES_READY_TIMEOUT = Duration.ofSeconds(30);
@@ -69,6 +72,21 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
         return new ProvisionedBaileyInstance(request.agentId(), "http://localhost:" + appPort, appPort, dbPort, networkName);
     }
 
+    /**
+     * request.dbPassword() NAO e usado aqui (so por provision()) - o
+     * postgres nao e recriado, a senha dele nao muda, e o valor certo
+     * ja esta no env do container app antigo (DB_PASSWORD), lido de
+     * volta via resolveContainerEnv em vez de exigir que quem chama
+     * lembre esse segredo (contraria o motivo de ProvisioningCredentials
+     * nao persistir isso). Pelo mesmo motivo, request.appEnvironment()
+     * e so o que muda - o resto do env antigo (ANTHROPIC_API_KEY,
+     * OPENAI_API_KEY, BAILEY_SECURITY_BOOTSTRAP_API_KEY etc.) e
+     * recuperado do container antigo antes de derruba-lo e mesclado
+     * (request tem prioridade pra chaves repetidas). volumeMounts()
+     * NAO e mesclado - quem chama precisa re-informar qualquer volume
+     * que ainda faca sentido (o path do bot.yml e deterministico a
+     * partir do agentId, facil de recalcular).
+     */
     @Override
     public ProvisionedBaileyInstance reconfigure(ProvisioningRequest request) {
         if (!VALID_AGENT_ID.matcher(request.agentId()).matches()) {
@@ -83,8 +101,24 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
         int dbPort = resolveHostPort(postgresContainer);
         int appPort = resolveHostPort(appContainer);
 
+        Map<String, String> existingEnv = resolveContainerEnv(appContainer);
+        String dbPassword = existingEnv.get("DB_PASSWORD");
+        if (dbPassword == null) {
+            throw new BaileyProvisioningException(
+                    "Container " + appContainer + " nao tinha DB_PASSWORD no ambiente - nao e seguro reconfigurar");
+        }
+
+        Map<String, String> mergedEnv = new LinkedHashMap<>(existingEnv);
+        mergedEnv.remove("DB_URL");
+        mergedEnv.remove("DB_USERNAME");
+        mergedEnv.remove("DB_PASSWORD");
+        mergedEnv.putAll(request.appEnvironment());
+
+        ProvisioningRequest mergedRequest = new ProvisioningRequest(
+                request.agentId(), request.imageTag(), dbPassword, mergedEnv, request.volumeMounts());
+
         run("rm", "-f", appContainer);
-        startApp(appContainer, networkName, appPort, postgresIp, request);
+        startApp(appContainer, networkName, appPort, postgresIp, mergedRequest);
 
         return new ProvisionedBaileyInstance(request.agentId(), "http://localhost:" + appPort, appPort, dbPort, networkName);
     }
@@ -158,6 +192,23 @@ public class DockerCliBaileyProvisioner implements BaileyProvisioner {
                     "Nao foi possivel resolver a porta do host do container " + containerName + " a partir de: " + result.output());
         }
         return Integer.parseInt(matcher.group(1));
+    }
+
+    /**
+     * {{json .Config.Env}} devolve um array JSON de "CHAVE=valor" -
+     * mesmo motivo de evitar aspas indexando campo dentro do template
+     * (so que aqui nao tem indexacao nenhuma, so parse do array).
+     * Valor pode conter "=" (base64, URL com query string) - o regex
+     * so exclui "=" da CHAVE, nunca do valor.
+     */
+    private Map<String, String> resolveContainerEnv(String containerName) {
+        DockerCommandResult result = run("inspect", "-f", "{{json .Config.Env}}", containerName);
+        Map<String, String> env = new LinkedHashMap<>();
+        Matcher matcher = ENV_ENTRY.matcher(result.output());
+        while (matcher.find()) {
+            env.put(matcher.group(1), matcher.group(2));
+        }
+        return env;
     }
 
     private void startApp(String containerName, String networkName, int appPort, String postgresIp, ProvisioningRequest request) {

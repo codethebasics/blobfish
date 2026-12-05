@@ -40,14 +40,23 @@ public class AgentConfigFileGenerator {
         String yaml = BotConfigYaml.render(botId, effectivePrompt);
 
         try {
-            Path directory = Path.of(properties.agentConfigDirectory()).resolve(agentId);
-            Files.createDirectories(directory);
-            Path file = directory.resolve("bot.yml");
+            Path file = resolvePath(agentId);
+            Files.createDirectories(file.getParent());
             Files.writeString(file, yaml, StandardCharsets.UTF_8);
             return file;
         } catch (IOException e) {
             throw new BaileyProvisioningException("Falha ao escrever o config do agente " + agentId, e);
         }
+    }
+
+    /**
+     * Mesmo caminho que write() usa, sem escrever nada - pra quem
+     * precisa re-montar o volume num reconfigure()
+     * (BaileyProvisioner#reconfigure) sem regerar o conteudo do
+     * arquivo (ele nao muda so por ligar um canal).
+     */
+    public Path resolvePath(String agentId) {
+        return Path.of(properties.agentConfigDirectory()).resolve(agentId).resolve("bot.yml");
     }
 
     private static String defaultSystemPrompt(String agentName) {
