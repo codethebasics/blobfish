@@ -148,14 +148,17 @@ de criação, depois decomissionamento):
       conteúdo por dentro via `docker exec cat`). Ainda sem
       ferramentas (`tools`) no fragmento gerado —
       `feature/bailey-agent-config-template`.
-- [ ] Geração de credenciais da instância nova: `BAILEY_SECURITY_BOOTSTRAP_API_KEY`
-      forte (a Bailey cria a primeira API key sozinha no boot — M6 dela
-      já suporta isso) e `DB_PASSWORD` gerados pelo Blobfish; repassa
-      `anthropic_api_key`/`openai_api_key` fornecidas pelo tenant (BYOK,
+- [x] `ProvisioningCredentialsGenerator`: gera
+      `BAILEY_SECURITY_BOOTSTRAP_API_KEY` forte (32 bytes/256 bits hex
+      — a Bailey cria a primeira API key sozinha no boot com ela, M6
+      dela) e um `DB_PASSWORD` interno (`KeyGenerators`, mesmo padrão
+      já usado pra `webhook_secret`); repassa `anthropic_api_key`/
+      `openai_api_key` fornecidas pelo tenant (BYOK,
       `docs/adr/0001-byok-chaves-de-ia-por-tenant.md`) como
-      `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`
-      do container — nenhuma delas fica em texto no Blobfish além do
-      necessário pra passar como variável de ambiente —
+      `ANTHROPIC_API_KEY`/`OPENAI_API_KEY` sem guardá-las em nenhum
+      outro lugar. Falha com `MissingTenantAiKeysException` se
+      faltar alguma das duas chaves de IA — antes de gastar um
+      container, não depois (ADR 0001) —
       `feature/bailey-instance-credentials`.
 - [ ] Health check de provisionamento: espera o container `app`
       responder `/actuator/health` antes de considerar a instância
@@ -196,6 +199,7 @@ de criação, depois decomissionamento):
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/bailey-instance-credentials` | Terceiro item do M2: `ProvisioningCredentialsGenerator` gera `BAILEY_SECURITY_BOOTSTRAP_API_KEY` forte e `DB_PASSWORD` interno, repassa as chaves de IA do tenant (BYOK) sem guardá-las além do necessário. Falha claro (`MissingTenantAiKeysException`) antes de provisionar se faltar alguma chave. `mvn verify` passando (32 testes). |
 | 2026-12-05 | `feature/bailey-agent-config-template` | Segundo item do M2: `BotConfigYaml`/`AgentConfigFileGenerator` geram o fragmento `bailey.bot` por agente (prompt mínimo padrão quando omitido) e o `BaileyProvisioner` ganhou `volumeMounts` pra montá-lo via `SPRING_CONFIG_ADDITIONAL_LOCATION`. Provado de ponta a ponta contra o Docker real. `mvn verify` passando (28 testes). |
 | 2026-12-05 | `feature/bailey-docker-provisioner` | Primeiro item de implementação do M2: `BaileyProvisioner` sobe/derruba uma instância Bailey (postgres + app) isolada numa network Docker própria, via CLI do `docker` (não `docker-java` — evita o mesmo problema de compatibilidade já documentado nesta máquina). Rollback automático em falha. Ainda não sabe nada sobre credenciais de negócio — só repassa env vars arbitrárias (`ProvisioningRequest.appEnvironment`), que é responsabilidade do próximo item. Testado contra o Docker real desta máquina. `mvn verify` passando (20 testes). |
 | 2026-12-05 | develop (sem branch — só doc) | Bailey implementou `DELETE /v1/webhooks/subscriptions/{id}` (commit `fd1f539`, merge `e5b49a4`), fechando o gap deixado em aberto na entrada anterior. Conferido contra o que o `RestClientBaileyClient` do Blobfish já chamava — contrato idêntico, nenhuma mudança de código necessária aqui. `DELETE /v1/agents/{id}` agora cancela a assinatura de ponta a ponta. |
