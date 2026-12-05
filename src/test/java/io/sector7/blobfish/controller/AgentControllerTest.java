@@ -15,6 +15,8 @@ import io.sector7.blobfish.support.FakeBaileyClientConfig;
 import io.sector7.blobfish.support.FakeBaileyHealthChecker;
 import io.sector7.blobfish.support.FakeBaileyProvisioner;
 import io.sector7.blobfish.support.FakeBaileySmokeTester;
+import io.sector7.blobfish.support.FakeEvolutionClient;
+import io.sector7.blobfish.support.FakeEvolutionClientConfig;
 import io.sector7.blobfish.support.FakeProvisioningConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -30,7 +32,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@Import({FakeBaileyClientConfig.class, FakeProvisioningConfig.class})
+@Import({FakeBaileyClientConfig.class, FakeProvisioningConfig.class, FakeEvolutionClientConfig.class})
 class AgentControllerTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -63,12 +65,16 @@ class AgentControllerTest extends AbstractIntegrationTest {
     @Autowired
     private FakeBaileySmokeTester baileySmokeTester;
 
+    @Autowired
+    private FakeEvolutionClient evolutionClient;
+
     @BeforeEach
     void resetFakes() {
         baileyClient.reset();
         baileyProvisioner.reset();
         baileyHealthChecker.reset();
         baileySmokeTester.reset();
+        evolutionClient.reset();
     }
 
     private String tokenFor(Tenant tenant) {
@@ -343,5 +349,30 @@ class AgentControllerTest extends AbstractIntegrationTest {
 
         mockMvc.perform(get("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
                 .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void deletaAgenteComCanalEvolutionConectadoTambemRemoveAInstance() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+
+        String response = mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao","anthropic_api_key":"chave-anthropic","openai_api_key":"chave-openai"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String agentId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        mockMvc.perform(post("/v1/agents/" + agentId + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        assertThat(evolutionClient.deleteInstanceCalls()).containsExactly(agentId);
     }
 }

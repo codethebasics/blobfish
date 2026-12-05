@@ -8,6 +8,8 @@ import io.sector7.blobfish.domain.Agent;
 import io.sector7.blobfish.domain.AgentId;
 import io.sector7.blobfish.domain.AgentStatus;
 import io.sector7.blobfish.domain.TenantId;
+import io.sector7.blobfish.evolution.EvolutionClient;
+import io.sector7.blobfish.evolution.EvolutionIntegrationException;
 import io.sector7.blobfish.provisioning.AgentConfigFileGenerator;
 import io.sector7.blobfish.provisioning.BaileyHealthChecker;
 import io.sector7.blobfish.provisioning.BaileyProvisioner;
@@ -44,11 +46,13 @@ public class AgentService {
     private final AgentConfigFileGenerator configFileGenerator;
     private final BaileyProvisioningProperties provisioningProperties;
     private final BaileySmokeTester smokeTester;
+    private final EvolutionClient evolutionClient;
 
     public AgentService(AgentRepository agentRepository, BaileyClient baileyClient, WebhookProperties webhookProperties,
                          BaileyProvisioner baileyProvisioner, BaileyHealthChecker healthChecker,
                          ProvisioningCredentialsGenerator credentialsGenerator, AgentConfigFileGenerator configFileGenerator,
-                         BaileyProvisioningProperties provisioningProperties, BaileySmokeTester smokeTester) {
+                         BaileyProvisioningProperties provisioningProperties, BaileySmokeTester smokeTester,
+                         EvolutionClient evolutionClient) {
         this.agentRepository = agentRepository;
         this.baileyClient = baileyClient;
         this.webhookProperties = webhookProperties;
@@ -58,6 +62,7 @@ public class AgentService {
         this.configFileGenerator = configFileGenerator;
         this.provisioningProperties = provisioningProperties;
         this.smokeTester = smokeTester;
+        this.evolutionClient = evolutionClient;
     }
 
     /** Registro manual de uma Bailey já provisionada em outro lugar (M1). */
@@ -145,6 +150,12 @@ public class AgentService {
      * (DockerCliBaileyProvisioner), entao remover o container ja
      * descarta os dados junto - nao ha um passo separado de "volume".
      *
+     * Se o agente tiver um canal Evolution conectado
+     * (evolutionInstanceName != null), tambem remove a instance na
+     * Evolution (IMPLEMENTATION_CHECKLIST.md M3) - best-effort, mesmo
+     * motivo acima: nao deixar o tenant preso a disponibilidade de um
+     * servico de terceiro so pra apagar o proprio registro.
+     *
      * LGPD: o runbook tambem sugere exportar/apagar contatos por
      * `externalId` antes de descartar, quando aplicavel - nao
      * automatizado aqui porque a Bailey nao expoe um jeito de listar
@@ -168,6 +179,15 @@ public class AgentService {
 
         if (agent.provisioned()) {
             baileyProvisioner.deprovision(agentId.value().toString());
+        }
+
+        if (agent.evolutionInstanceName() != null) {
+            try {
+                evolutionClient.deleteInstance(agent.evolutionInstanceName());
+            } catch (EvolutionIntegrationException e) {
+                log.warn("Nao foi possivel remover a instance Evolution {} ao deletar o agente {} - "
+                        + "removendo o registro local assim mesmo", agent.evolutionInstanceName(), agentId.value(), e);
+            }
         }
 
         agentRepository.delete(agent);

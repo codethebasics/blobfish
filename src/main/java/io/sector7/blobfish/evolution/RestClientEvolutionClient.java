@@ -61,6 +61,19 @@ public class RestClientEvolutionClient implements EvolutionClient {
         }
     }
 
+    @Override
+    public void deleteInstance(String instanceName) {
+        try {
+            restClient.delete()
+                    .uri(properties.baseUrl() + "/instance/delete/" + instanceName)
+                    .header("apikey", properties.globalApiKey())
+                    .retrieve()
+                    .toBodilessEntity();
+        } catch (RestClientException e) {
+            throw new EvolutionIntegrationException("Falha ao remover a instance " + instanceName + " na Evolution", e);
+        }
+    }
+
     private record CreateInstanceRequest(@JsonProperty("instanceName") String instanceName, String integration, boolean qrcode) {
     }
 

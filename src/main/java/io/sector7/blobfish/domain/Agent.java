@@ -181,6 +181,19 @@ public class Agent {
         this.evolutionChannelEnabled = true;
     }
 
+    /**
+     * Desconecta o canal (EvolutionChannelService#disconnectChannel) -
+     * volta ao estado "nunca pareado", permitindo iniciar um
+     * pareamento novo depois. Nao desfaz a reconfiguracao da Bailey
+     * (o container continua com o env antigo) - um pareamento novo
+     * sobrescreve essas variaveis de novo quando concluir.
+     */
+    public void disconnectEvolutionChannel() {
+        this.evolutionInstanceName = null;
+        this.evolutionApiKey = null;
+        this.evolutionChannelEnabled = false;
+    }
+
     public Instant createdAt() {
         return createdAt;
     }

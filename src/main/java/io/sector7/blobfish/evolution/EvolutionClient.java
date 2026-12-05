@@ -12,4 +12,11 @@ public interface EvolutionClient {
 
     /** GET /instance/connectionState/{instanceName}. */
     EvolutionConnectionState connectionState(String instanceName);
+
+    /**
+     * DELETE /instance/delete/{instanceName} - idempotente do lado de
+     * quem chama: implementacoes devolvem normalmente mesmo se a
+     * Evolution responder 404 (instance ja removida antes).
+     */
+    void deleteInstance(String instanceName);
 }

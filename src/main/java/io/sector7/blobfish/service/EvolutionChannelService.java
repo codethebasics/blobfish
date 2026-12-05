@@ -9,6 +9,7 @@ import io.sector7.blobfish.evolution.EvolutionChannelStatus;
 import io.sector7.blobfish.evolution.EvolutionClient;
 import io.sector7.blobfish.evolution.EvolutionConnectionState;
 import io.sector7.blobfish.evolution.EvolutionInstance;
+import io.sector7.blobfish.evolution.EvolutionIntegrationException;
 import io.sector7.blobfish.evolution.EvolutionPairingNotStartedException;
 import io.sector7.blobfish.evolution.EvolutionProperties;
 import io.sector7.blobfish.provisioning.AgentConfigFileGenerator;
@@ -16,6 +17,8 @@ import io.sector7.blobfish.provisioning.BaileyProvisioner;
 import io.sector7.blobfish.provisioning.BaileyProvisioningProperties;
 import io.sector7.blobfish.provisioning.ProvisioningRequest;
 import io.sector7.blobfish.repository.AgentRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.nio.file.Path;
@@ -29,6 +32,8 @@ import java.util.Map;
  */
 @Service
 public class EvolutionChannelService {
+
+    private static final Logger log = LoggerFactory.getLogger(EvolutionChannelService.class);
 
     private final AgentService agentService;
     private final AgentRepository agentRepository;
@@ -102,6 +107,34 @@ public class EvolutionChannelService {
         }
 
         return new EvolutionChannelStatus(state, agent.evolutionChannelEnabled());
+    }
+
+    /**
+     * Desconecta o canal: remove a instance na Evolution (best-effort,
+     * mesmo espirito de AgentService#deleteForTenant pro webhook/
+     * container da Bailey - falha ao remover na Evolution nao impede
+     * de desconectar o registro local) e volta o agente ao estado
+     * "nunca pareado", permitindo iniciar um pareamento novo depois.
+     * Nao desfaz a reconfiguracao da Bailey (ver javadoc de
+     * Agent#disconnectEvolutionChannel) - fora de escopo deste item.
+     */
+    public void disconnectChannel(AgentId agentId, TenantId tenantId) {
+        Agent agent = agentService.getForTenant(agentId, tenantId);
+
+        if (agent.evolutionInstanceName() == null) {
+            throw new EvolutionPairingNotStartedException(
+                    "Esse agente nao tem um canal Evolution conectado pra desconectar");
+        }
+
+        try {
+            evolutionClient.deleteInstance(agent.evolutionInstanceName());
+        } catch (EvolutionIntegrationException e) {
+            log.warn("Nao foi possivel remover a instance Evolution {} ao desconectar o canal do agente {} - "
+                    + "desconectando o registro local assim mesmo", agent.evolutionInstanceName(), agentId.value(), e);
+        }
+
+        agent.disconnectEvolutionChannel();
+        agentRepository.save(agent);
     }
 
     private void reconfigureBaileyForEvolution(Agent agent) {

@@ -76,6 +76,26 @@ class RestClientEvolutionClientTest {
     }
 
     @Test
+    void removeAInstanceMandandoApikeyNoHeader() throws IOException {
+        AtomicReference<String> receivedApiKeyHeader = new AtomicReference<>();
+        AtomicReference<String> receivedMethod = new AtomicReference<>();
+
+        server = startServer("/instance/delete/agente-1", exchange -> {
+            receivedApiKeyHeader.set(exchange.getRequestHeaders().getFirst("apikey"));
+            receivedMethod.set(exchange.getRequestMethod());
+            sendJson(exchange, 200, """
+                    {"success": true, "message": "Instance deleted successfully"}
+                    """);
+        });
+
+        EvolutionClient client = newClient();
+        client.deleteInstance("agente-1");
+
+        assertThat(receivedMethod.get()).isEqualTo("DELETE");
+        assertThat(receivedApiKeyHeader.get()).isEqualTo("chave-global-de-teste");
+    }
+
+    @Test
     void falhaDeRedeLancaEvolutionIntegrationException() {
         EvolutionClient client = new RestClientEvolutionClient(RestClient.create(),
                 new EvolutionProperties("http://localhost:1", "qualquer"));
