@@ -250,18 +250,14 @@ UI por ora, não é um gap a fechar neste marco.
 **Bloqueios de produto, não técnicos — resolver antes dos itens
 marcados:**
 
-- [ ] **Decisão: topologia do servidor Evolution.** Evolution é
-      multi-tenant por natureza (um servidor, N `instance`, um número
-      por `instance`) — um servidor compartilhado com uma instance
-      por cliente (mais barato, dados de sessão de todos no mesmo
-      banco do Evolution) ou um servidor Evolution por cliente (mesmo
-      isolamento da Bailey, custo de infra maior)? Decisão de
-      produto/custo — não implementar `EvolutionClient` (abaixo)
-      assumindo uma topologia específica antes disso estar decidido;
-      o cliente HTTP em si (criar instance, buscar QR, checar status)
-      funciona igual nas duas — só muda de onde vem
-      `EVOLUTION_BASE_URL`/`EVOLUTION_GLOBAL_API_KEY` (config única do
-      Blobfish por ora vs. por tenant).
+- [x] **Decisão: topologia do servidor Evolution — compartilhado.**
+      Um servidor Evolution só, configurado globalmente no Blobfish
+      (`blobfish.evolution.base-url`/`global-api-key`); cada agente
+      ganha sua própria `instance` dentro dele. Raio de explosão
+      menor do que parece — a Evolution só guarda sessão/autenticação
+      do WhatsApp, não conversas/contatos (isso continua isolado por
+      agente no Postgres da própria Bailey). Ver
+      `docs/adr/0002-evolution-servidor-compartilhado.md`.
 - [ ] **Pré-requisito externo: conta de desenvolvedor Meta.** Embedded
       Signup exige um app registrado em developers.facebook.com com o
       produto WhatsApp configurado (App ID/App Secret do *Blobfish*,
