@@ -16,7 +16,7 @@ class AgentConfigFileGeneratorTest {
 
     @Test
     void escreveOArquivoComOPromptInformado() throws IOException {
-        var generator = new AgentConfigFileGenerator(new BaileyProvisioningProperties("qualquer", tempDir.toString()));
+        var generator = new AgentConfigFileGenerator(new BaileyProvisioningProperties("qualquer", tempDir.toString(), "qualquer"));
 
         Path file = generator.write("agente-1", "agente-1", "Recepcao", "Atenda com cuidado.");
 
@@ -26,7 +26,7 @@ class AgentConfigFileGeneratorTest {
 
     @Test
     void usaPromptMinimoPadraoQuandoNaoInformado() throws IOException {
-        var generator = new AgentConfigFileGenerator(new BaileyProvisioningProperties("qualquer", tempDir.toString()));
+        var generator = new AgentConfigFileGenerator(new BaileyProvisioningProperties("qualquer", tempDir.toString(), "qualquer"));
 
         Path file = generator.write("agente-2", "agente-2", "Recepcao", null);
 
@@ -36,7 +36,7 @@ class AgentConfigFileGeneratorTest {
 
     @Test
     void doisAgentesGeramArquivosSeparados() throws IOException {
-        var generator = new AgentConfigFileGenerator(new BaileyProvisioningProperties("qualquer", tempDir.toString()));
+        var generator = new AgentConfigFileGenerator(new BaileyProvisioningProperties("qualquer", tempDir.toString(), "qualquer"));
 
         Path file1 = generator.write("agente-a", "agente-a", "A", "prompt a");
         Path file2 = generator.write("agente-b", "agente-b", "B", "prompt b");
