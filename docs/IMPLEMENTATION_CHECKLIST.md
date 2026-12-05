@@ -351,16 +351,30 @@ Cloud API abaixo.
       segredo, default `https://graph.facebook.com/v21.0`). Ainda sem
       nenhum client usando isso — preparação pro próximo item —
       `feature/meta-app-config`.
-- [ ] `MetaGraphClient` (porta + implementação real via `RestClient`,
-      fake nos testes): troca o `code` do Embedded Signup por um
-      token de longa duração, descobre `phone_number_id`/`waba_id`, e
-      assina o app na WABA — `feature/meta-graph-client`.
+- [x] `MetaGraphClient` (porta + implementação real via `RestClient`,
+      fake nos testes, mesmo padrão de `EvolutionClient`):
+      `exchangeCodeForToken` (`GET /oauth/access_token`) troca o
+      `code` do Embedded Signup por um token de negócio;
+      `subscribeApp` (`POST /{wabaId}/subscribed_apps`) assina este
+      app na WABA do cliente. **Achado que muda o item seguinte**:
+      `phone_number_id`/`waba_id` não são descobertos via Graph API —
+      o SDK JS do Embedded Signup já devolve os dois pro frontend no
+      evento `WA_EMBEDDED_SIGNUP`, que precisa repassá-los pro backend
+      junto com o `code` (não é um discovery do lado do Blobfish).
+      **Nota de verificação**: os dois endpoints seguem o padrão
+      amplamente documentado do fluxo de Tech Provider da Meta, mas
+      não foi possível confirmar 100% contra a doc oficial agora
+      (busca retornou páginas fragmentadas/inconsistentes) — conferir
+      contra uma conta/app real antes de depender disso em produção —
+      `feature/meta-graph-client`.
 - [ ] Persistir credenciais WhatsApp Cloud por agente (`access_token`,
-      `phone_number_id`, `app_secret`, `verify_token` — cifradas) —
+      `phone_number_id`, `waba_id`, `verify_token` — cifradas) —
       `feature/agent-whatsapp-credentials`.
-- [ ] `POST /v1/agents/{id}/channels/whatsapp-cloud` recebe o `code`
-      do fluxo de Embedded Signup do frontend e completa a troca —
-      `feature/agent-whatsapp-embedded-signup`.
+- [ ] `POST /v1/agents/{id}/channels/whatsapp-cloud` recebe `code` +
+      `phone_number_id` + `waba_id` do frontend (os dois últimos já
+      vêm do evento `WA_EMBEDDED_SIGNUP` do SDK JS, não são
+      descobertos pelo backend — ver item anterior) e completa a troca
+      — `feature/agent-whatsapp-embedded-signup`.
 - [ ] Reconfigura o agente com as credenciais (reaproveita a
       capacidade de reconfigurar do Evolution, não duplicar) —
       `feature/agent-whatsapp-channel-enable`.
@@ -375,6 +389,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/meta-graph-client` | Segundo item da seção WhatsApp Cloud API do M3: `MetaGraphClient` troca o `code` do Embedded Signup por um token (`GET /oauth/access_token`) e assina o app na WABA do cliente (`POST /{wabaId}/subscribed_apps`). Achado que corrigiu o escopo do item seguinte: `phone_number_id`/`waba_id` vêm do frontend (evento `WA_EMBEDDED_SIGNUP` do SDK JS), não são descobertos pelo backend via Graph API — ajustei a redação dos dois próximos itens pra refletir isso. Limitação deliberada: endpoints não confirmados 100% contra a doc oficial (busca inconclusiva) — seguem o padrão amplamente documentado do fluxo de Tech Provider, mas precisam ser conferidos contra uma conta/app real antes de produção. `mvn verify` passando (68 testes). |
 | 2026-12-05 | `feature/meta-app-config` | Primeiro item da seção WhatsApp Cloud API do M3: `MetaProperties` (App ID/App Secret do app Meta do próprio Blobfish, sem default — mesmo padrão de `blobfish.evolution.*`) + URL base da Graph API (default `v21.0`, não é segredo). Preparação pro `MetaGraphClient` (item seguinte) — ainda sem nenhum client usando essa config. `mvn verify` passando (65 testes). |
 | 2026-12-05 | `feature/agent-evolution-deprovision` | Sexto e último item da seção Evolution do M3 — **Evolution completo**. `EvolutionClient.deleteInstance` (`DELETE /instance/delete/{nome}`, endpoint confirmado contra a documentação oficial antes de implementar). Novo `DELETE /v1/agents/{id}/channels/evolution` desconecta o canal (remove a instance best-effort, volta o agente a "nunca pareado"); `AgentService.deleteForTenant` também remove a instance ao deletar o agente, mesmo espírito best-effort já usado pro webhook/container. Limitação deliberada: desconectar não desfaz a reconfiguração da Bailey (container mantém o env antigo até um novo pareamento). `mvn verify` passando (65 testes). |
 | 2026-12-05 | `feature/agent-evolution-pairing-complete` | Quinto item do M3: `GET /v1/agents/{id}/channels/evolution` consulta o status do pareamento e, na primeira vez que vê `OPEN`, reconfigura o container `app` com as credenciais da instance e habilita o canal (`Agent.evolutionChannelEnabled`, `V5`) — chamadas seguintes não recriam o container. Resolveu a pendência deixada no item anterior redesenhando `BaileyProvisioner.reconfigure()`: em vez de exigir a mesma `dbPassword` do provisionamento original de volta, recupera-a do ambiente do container antigo (`docker inspect`) e mescla o env novo com o antigo, preservando chaves de IA e bootstrap key que antes eram perdidas a cada reconfiguração. `mvn verify` passando (60 testes). |
