@@ -26,6 +26,11 @@ blobfish:
     # URL publica desta instancia do Blobfish, usada como callback_url
     # ao assinar webhooks numa Bailey (ARCHITECTURE.md secao 4).
     callback-base-url: ${BLOBFISH_CALLBACK_BASE_URL:http://localhost:8090}
+  provisioning:
+    # Repositorio da imagem Docker da Bailey usada ao provisionar um
+    # agente novo (M2) - override em teste pra uma imagem leve, evita
+    # puxar ~770MB em todo mvn verify (ver DockerCliBaileyProvisioner).
+    image-repository: ${BLOBFISH_BAILEY_IMAGE_REPOSITORY:ghcr.io/codethebasics/bailey}
 
 management:
   endpoints:
