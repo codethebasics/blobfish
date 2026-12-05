@@ -31,6 +31,10 @@ blobfish:
     # agente novo (M2) - override em teste pra uma imagem leve, evita
     # puxar ~770MB em todo mvn verify (ver DockerCliBaileyProvisioner).
     image-repository: ${BLOBFISH_BAILEY_IMAGE_REPOSITORY:ghcr.io/codethebasics/bailey}
+    # Onde os bot.yml por agente ficam no host antes de montados por
+    # volume (AgentConfigFileGenerator) - precisa ser um caminho que o
+    # daemon Docker consiga montar.
+    agent-config-directory: ${BLOBFISH_AGENT_CONFIG_DIR:${java.io.tmpdir}/blobfish-agent-configs}
 
 management:
   endpoints:

@@ -2,8 +2,11 @@ package io.sector7.blobfish.provisioning;
 
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
 
 import java.io.IOException;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
 
@@ -21,8 +24,11 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  */
 class DockerCliBaileyProvisionerTest {
 
-    private final BaileyProvisioningProperties properties = new BaileyProvisioningProperties("postgres");
+    private final BaileyProvisioningProperties properties = new BaileyProvisioningProperties("postgres", System.getProperty("java.io.tmpdir"));
     private final DockerCliBaileyProvisioner provisioner = new DockerCliBaileyProvisioner(properties);
+
+    @TempDir
+    Path tempDir;
 
     private String agentId;
 
@@ -84,6 +90,24 @@ class DockerCliBaileyProvisionerTest {
         assertThat(networkExists("blobfish-agent-" + agentId)).isFalse();
 
         agentId = null; // provision falhou e ja desfez tudo, nada a limpar
+    }
+
+    @Test
+    void montaOArquivoDeConfigDoAgenteViaVolume() throws Exception {
+        agentId = newAgentId();
+
+        Path hostConfigFile = tempDir.resolve("bot.yml");
+        String yaml = BotConfigYaml.render(agentId, "Prompt de teste do volume.");
+        Files.writeString(hostConfigFile, yaml);
+
+        provisioner.provision(new ProvisioningRequest(
+                agentId, "17-alpine", "senha-de-teste", appStandinEnv(),
+                Map.of(hostConfigFile.toAbsolutePath().toString(), AgentConfigFileGenerator.CONTAINER_MOUNT_PATH)));
+
+        String contentInsideContainer = docker("exec", "blobfish-agent-" + agentId + "-app",
+                "cat", AgentConfigFileGenerator.CONTAINER_MOUNT_PATH);
+
+        assertThat(contentInsideContainer).isEqualTo(yaml);
     }
 
     private static String newAgentId() {
