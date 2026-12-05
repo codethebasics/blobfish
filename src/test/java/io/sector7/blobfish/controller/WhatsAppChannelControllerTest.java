@@ -13,8 +13,10 @@ import io.sector7.blobfish.repository.TenantRepository;
 import io.sector7.blobfish.repository.UserRepository;
 import io.sector7.blobfish.security.JwtService;
 import io.sector7.blobfish.support.AbstractIntegrationTest;
+import io.sector7.blobfish.support.FakeBaileyProvisioner;
 import io.sector7.blobfish.support.FakeMetaGraphClient;
 import io.sector7.blobfish.support.FakeMetaGraphClientConfig;
+import io.sector7.blobfish.support.FakeProvisioningConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,7 +28,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@Import(FakeMetaGraphClientConfig.class)
+@Import({FakeMetaGraphClientConfig.class, FakeProvisioningConfig.class})
 class WhatsAppChannelControllerTest extends AbstractIntegrationTest {
 
     @Autowired
@@ -50,9 +52,13 @@ class WhatsAppChannelControllerTest extends AbstractIntegrationTest {
     @Autowired
     private FakeMetaGraphClient metaGraphClient;
 
+    @Autowired
+    private FakeBaileyProvisioner baileyProvisioner;
+
     @BeforeEach
-    void resetFake() {
+    void resetFakes() {
         metaGraphClient.reset();
+        baileyProvisioner.reset();
     }
 
     private String tokenFor(Tenant tenant) {
@@ -95,6 +101,31 @@ class WhatsAppChannelControllerTest extends AbstractIntegrationTest {
         assertThat(reloaded.whatsAppWabaId()).isEqualTo("waba-456");
         assertThat(reloaded.whatsAppAccessToken()).isNotBlank();
         assertThat(reloaded.whatsAppVerifyToken()).isNotBlank();
+        assertThat(reloaded.whatsAppChannelEnabled()).isTrue();
+
+        assertThat(baileyProvisioner.reconfigureCalls()).hasSize(1);
+        var reconfigureRequest = baileyProvisioner.reconfigureCalls().get(0);
+        assertThat(reconfigureRequest.agentId()).isEqualTo(agent.id().value().toString());
+        assertThat(reconfigureRequest.appEnvironment())
+                .containsEntry("WHATSAPP_ENABLED", "true")
+                .containsEntry("WHATSAPP_PHONE_NUMBER_ID", "phone-123")
+                .containsEntry("WHATSAPP_WABA_ID", "waba-456");
+    }
+
+    @Test
+    void falhaAoReconfigurarABaileyDevolve502() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+        baileyProvisioner.rejectNextReconfigure();
+
+        mockMvc.perform(post("/v1/agents/" + agent.id().value() + "/channels/whatsapp-cloud")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content(requestBody()))
+                .andExpect(status().isBadGateway());
+
+        assertThat(baileyProvisioner.reconfigureCalls()).hasSize(1);
     }
 
     @Test

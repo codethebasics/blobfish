@@ -105,6 +105,17 @@ public class Agent {
     @Column(name = "whatsapp_verify_token")
     private String whatsAppVerifyToken;
 
+    /**
+     * Verdadeiro depois que o container da Bailey foi reconfigurado
+     * com as credenciais do WhatsApp Cloud
+     * (BaileyProvisioner#reconfigure) - diferente do Evolution, o
+     * Embedded Signup já conclui de forma síncrona (sem pareamento
+     * assíncrono pra esperar), então isso é ligado no mesmo fluxo que
+     * guarda as credenciais (WhatsAppChannelService#connectChannel).
+     */
+    @Column(name = "whatsapp_channel_enabled", nullable = false)
+    private boolean whatsAppChannelEnabled;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -239,6 +250,15 @@ public class Agent {
         this.whatsAppWabaId = wabaId;
         this.whatsAppAccessToken = accessToken;
         this.whatsAppVerifyToken = verifyToken;
+    }
+
+    public boolean whatsAppChannelEnabled() {
+        return whatsAppChannelEnabled;
+    }
+
+    /** Bailey ja foi reconfigurada e sabe falar com o numero WhatsApp Cloud conectado. */
+    public void enableWhatsAppChannel() {
+        this.whatsAppChannelEnabled = true;
     }
 
     public Instant createdAt() {
