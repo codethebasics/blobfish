@@ -367,9 +367,13 @@ Cloud API abaixo.
       (busca retornou páginas fragmentadas/inconsistentes) — conferir
       contra uma conta/app real antes de depender disso em produção —
       `feature/meta-graph-client`.
-- [ ] Persistir credenciais WhatsApp Cloud por agente (`access_token`,
-      `phone_number_id`, `waba_id`, `verify_token` — cifradas) —
-      `feature/agent-whatsapp-credentials`.
+- [x] Persistir credenciais WhatsApp Cloud por agente: colunas novas
+      em `agents` (`V6`) — `whatsapp_phone_number_id`/`whatsapp_waba_id`
+      (identificadores, não são segredo) e
+      `whatsapp_access_token`/`whatsapp_verify_token` (cifrados em
+      repouso, mesmo padrão de `evolution_api_key`).
+      `Agent.connectWhatsAppCloudChannel(...)`, testado contra Postgres
+      real (round-trip cifrado) — `feature/agent-whatsapp-credentials`.
 - [ ] `POST /v1/agents/{id}/channels/whatsapp-cloud` recebe `code` +
       `phone_number_id` + `waba_id` do frontend (os dois últimos já
       vêm do evento `WA_EMBEDDED_SIGNUP` do SDK JS, não são
@@ -389,6 +393,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-whatsapp-credentials` | Terceiro item da seção WhatsApp Cloud API do M3: `Agent` ganha `whatsAppPhoneNumberId`/`whatsAppWabaId`/`whatsAppAccessToken`/`whatsAppVerifyToken` (colunas novas `V6`, os dois últimos cifrados). `mvn verify` passando (69 testes). |
 | 2026-12-05 | `feature/meta-graph-client` | Segundo item da seção WhatsApp Cloud API do M3: `MetaGraphClient` troca o `code` do Embedded Signup por um token (`GET /oauth/access_token`) e assina o app na WABA do cliente (`POST /{wabaId}/subscribed_apps`). Achado que corrigiu o escopo do item seguinte: `phone_number_id`/`waba_id` vêm do frontend (evento `WA_EMBEDDED_SIGNUP` do SDK JS), não são descobertos pelo backend via Graph API — ajustei a redação dos dois próximos itens pra refletir isso. Limitação deliberada: endpoints não confirmados 100% contra a doc oficial (busca inconclusiva) — seguem o padrão amplamente documentado do fluxo de Tech Provider, mas precisam ser conferidos contra uma conta/app real antes de produção. `mvn verify` passando (68 testes). |
 | 2026-12-05 | `feature/meta-app-config` | Primeiro item da seção WhatsApp Cloud API do M3: `MetaProperties` (App ID/App Secret do app Meta do próprio Blobfish, sem default — mesmo padrão de `blobfish.evolution.*`) + URL base da Graph API (default `v21.0`, não é segredo). Preparação pro `MetaGraphClient` (item seguinte) — ainda sem nenhum client usando essa config. `mvn verify` passando (65 testes). |
 | 2026-12-05 | `feature/agent-evolution-deprovision` | Sexto e último item da seção Evolution do M3 — **Evolution completo**. `EvolutionClient.deleteInstance` (`DELETE /instance/delete/{nome}`, endpoint confirmado contra a documentação oficial antes de implementar). Novo `DELETE /v1/agents/{id}/channels/evolution` desconecta o canal (remove a instance best-effort, volta o agente a "nunca pareado"); `AgentService.deleteForTenant` também remove a instance ao deletar o agente, mesmo espírito best-effort já usado pro webhook/container. Limitação deliberada: desconectar não desfaz a reconfiguração da Bailey (container mantém o env antigo até um novo pareamento). `mvn verify` passando (65 testes). |
