@@ -12,10 +12,12 @@ import io.sector7.blobfish.provisioning.AgentConfigFileGenerator;
 import io.sector7.blobfish.provisioning.BaileyHealthChecker;
 import io.sector7.blobfish.provisioning.BaileyProvisioner;
 import io.sector7.blobfish.provisioning.BaileyProvisioningProperties;
+import io.sector7.blobfish.provisioning.BaileySmokeTester;
 import io.sector7.blobfish.provisioning.ProvisionedBaileyInstance;
 import io.sector7.blobfish.provisioning.ProvisioningCredentials;
 import io.sector7.blobfish.provisioning.ProvisioningCredentialsGenerator;
 import io.sector7.blobfish.provisioning.ProvisioningRequest;
+import io.sector7.blobfish.provisioning.SmokeTestFailedException;
 import io.sector7.blobfish.repository.AgentRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -41,11 +43,12 @@ public class AgentService {
     private final ProvisioningCredentialsGenerator credentialsGenerator;
     private final AgentConfigFileGenerator configFileGenerator;
     private final BaileyProvisioningProperties provisioningProperties;
+    private final BaileySmokeTester smokeTester;
 
     public AgentService(AgentRepository agentRepository, BaileyClient baileyClient, WebhookProperties webhookProperties,
                          BaileyProvisioner baileyProvisioner, BaileyHealthChecker healthChecker,
                          ProvisioningCredentialsGenerator credentialsGenerator, AgentConfigFileGenerator configFileGenerator,
-                         BaileyProvisioningProperties provisioningProperties) {
+                         BaileyProvisioningProperties provisioningProperties, BaileySmokeTester smokeTester) {
         this.agentRepository = agentRepository;
         this.baileyClient = baileyClient;
         this.webhookProperties = webhookProperties;
@@ -54,6 +57,7 @@ public class AgentService {
         this.credentialsGenerator = credentialsGenerator;
         this.configFileGenerator = configFileGenerator;
         this.provisioningProperties = provisioningProperties;
+        this.smokeTester = smokeTester;
     }
 
     /** Registro manual de uma Bailey já provisionada em outro lugar (M1). */
@@ -66,8 +70,17 @@ public class AgentService {
      * ARCHITECTURE.md M2) e a registra como agente - reaproveita o
      * mesmo fluxo de assinatura de webhook do registro manual acima,
      * só que com a instância recém-criada em vez de uma já existente.
-     * Rollback (deprovision) se qualquer etapa falhar depois que os
-     * containers já subiram.
+     * Rollback (deprovision) se qualquer etapa falhar antes da
+     * assinatura do webhook ter sido confirmada.
+     *
+     * O smoke test final (IMPLEMENTATION_CHECKLIST.md) é tratado
+     * diferente das etapas anteriores de propósito: nesse ponto a
+     * instância já existe, responde, e já está assinada - só a
+     * chamada de ponta a ponta falhou (tipicamente chave de IA
+     * inválida/sem crédito, algo que o health check não valida). O
+     * agente fica salvo como FAILED em vez de ser desprovisionado -
+     * o tenant precisa conseguir ver/corrigir, não só receber um erro
+     * e não ter nada pra mostrar.
      */
     public Agent createProvisioned(TenantId tenantId, String name, String anthropicApiKey, String openAiApiKey) {
         AgentId agentId = AgentId.newId();
@@ -86,15 +99,26 @@ public class AgentService {
                 appEnvironment,
                 Map.of(configFile.toAbsolutePath().toString(), AgentConfigFileGenerator.CONTAINER_MOUNT_PATH));
 
+        Agent agent;
         try {
             ProvisionedBaileyInstance instance = baileyProvisioner.provision(provisioningRequest);
             healthChecker.waitUntilHealthy(instance.baseUrl());
-            return subscribeAndSave(agentId, tenantId, name, instance.baseUrl(), credentials.bootstrapApiKey());
+            agent = subscribeAndSave(agentId, tenantId, name, instance.baseUrl(), credentials.bootstrapApiKey());
         } catch (RuntimeException e) {
             log.warn("Criacao do agente provisionado {} falhou, desprovisionando a instancia", agentIdValue, e);
             baileyProvisioner.deprovision(agentIdValue);
             throw e;
         }
+
+        try {
+            smokeTester.verify(agent.baseUrl(), credentials.bootstrapApiKey(), agentIdValue);
+        } catch (SmokeTestFailedException e) {
+            log.warn("Smoke test falhou pro agente provisionado {} - marcando como FAILED", agentIdValue, e);
+            agent.markFailed();
+            agent = agentRepository.save(agent);
+        }
+
+        return agent;
     }
 
     public List<Agent> listForTenant(TenantId tenantId) {

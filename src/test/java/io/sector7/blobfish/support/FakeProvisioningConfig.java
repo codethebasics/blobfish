@@ -18,4 +18,10 @@ public class FakeProvisioningConfig {
     public FakeBaileyHealthChecker baileyHealthChecker() {
         return new FakeBaileyHealthChecker();
     }
+
+    @Bean
+    @Primary
+    public FakeBaileySmokeTester baileySmokeTester() {
+        return new FakeBaileySmokeTester();
+    }
 }

@@ -14,6 +14,7 @@ import io.sector7.blobfish.support.FakeBaileyClient;
 import io.sector7.blobfish.support.FakeBaileyClientConfig;
 import io.sector7.blobfish.support.FakeBaileyHealthChecker;
 import io.sector7.blobfish.support.FakeBaileyProvisioner;
+import io.sector7.blobfish.support.FakeBaileySmokeTester;
 import io.sector7.blobfish.support.FakeProvisioningConfig;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -59,11 +60,15 @@ class AgentControllerTest extends AbstractIntegrationTest {
     @Autowired
     private FakeBaileyHealthChecker baileyHealthChecker;
 
+    @Autowired
+    private FakeBaileySmokeTester baileySmokeTester;
+
     @BeforeEach
     void resetFakes() {
         baileyClient.reset();
         baileyProvisioner.reset();
         baileyHealthChecker.reset();
+        baileySmokeTester.reset();
     }
 
     private String tokenFor(Tenant tenant) {
@@ -224,6 +229,36 @@ class AgentControllerTest extends AbstractIntegrationTest {
         assertThat(baileyClient.calls()).hasSize(1);
         String bootstrapKeyUsado = baileyClient.calls().getFirst().apiKeyBailey();
         assertThat(request.appEnvironment()).containsEntry("BAILEY_SECURITY_BOOTSTRAP_API_KEY", bootstrapKeyUsado);
+
+        assertThat(baileySmokeTester.calls()).hasSize(1);
+        assertThat(baileySmokeTester.calls().getFirst().botId()).isEqualTo(agentId);
+        assertThat(baileySmokeTester.calls().getFirst().apiKeyBailey()).isEqualTo(bootstrapKeyUsado);
+    }
+
+    @Test
+    void smokeTestFalhoMarcaAgenteComoFailedMasMantemORegistro() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        baileySmokeTester.rejectNextVerify();
+
+        String response = mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao","anthropic_api_key":"chave-anthropic","openai_api_key":"chave-openai"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.status").value("FAILED"))
+                .andReturn().getResponse().getContentAsString();
+        String agentId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        // webhook ja tinha sido assinado antes do smoke test - nao desfaz nada
+        assertThat(baileyClient.calls()).hasSize(1);
+        assertThat(baileyProvisioner.deprovisionedAgentIds()).isEmpty();
+
+        mockMvc.perform(get("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.status").value("FAILED"));
     }
 
     @Test
