@@ -279,10 +279,14 @@ primeiro — não depende de verificação de negócio externa):
       a documentação oficial antes de implementar. Testado contra um
       `HttpServer` do JDK fazendo de conta de Evolution (mesmo padrão
       de `HttpBaileyHealthCheckerTest`) — `feature/evolution-client`.
-- [ ] Persistir credenciais Evolution por agente (`instance_name`,
-      `api_key` da instance — cifradas em repouso, mesmo padrão de
-      `api_key_bailey`) — coluna(s) nova(s) em `agents` ou tabela
-      própria — `feature/agent-evolution-credentials`.
+- [x] Persistir credenciais Evolution por agente: colunas novas em
+      `agents` (`V4`) — `evolution_instance_name` (não é segredo, só
+      identificador) e `evolution_api_key` (cifrada em repouso).
+      `ApiKeyBaileyConverter` renomeado pra `EncryptedStringConverter`
+      e reaproveitado (a lógica já era genérica, só o nome amarrava a
+      um campo só) em vez de duplicar a classe. Novo método
+      `Agent.connectEvolutionChannel(...)`, testado contra Postgres
+      real (round-trip cifrado) — `feature/agent-evolution-credentials`.
 - [ ] `BaileyProvisioner` ganha a capacidade de reconfigurar: recria
       **só** o container `app` com variáveis de ambiente novas, sem
       tocar no `postgres` (que continua rodando com os mesmos dados)
@@ -330,6 +334,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-evolution-credentials` | Segundo item do M3: `Agent` ganha `evolutionInstanceName`/`evolutionApiKey` (coluna nova `V4`, cifrada). `ApiKeyBaileyConverter` renomeado pra `EncryptedStringConverter` e reaproveitado (lógica já era genérica) em vez de duplicar a classe pra um segundo campo. `mvn verify` passando (48 testes). |
 | 2026-12-05 | `feature/evolution-client` | Primeiro item do M3: `EvolutionClient` cria uma `instance` no servidor Evolution compartilhado (ADR 0002) e checa o status de pareamento. Shape da resposta conferido contra a documentação oficial da Evolution antes de implementar. `mvn verify` passando (46 testes). |
 | 2026-12-05 | `feature/agent-deprovision-on-delete` | Sétimo e último item do M2 — **M2 completo**. `Agent.provisioned` (`V3`) distingue agente provisionado de registrado; `DELETE /v1/agents/{id}` também derruba o container quando aplicável. Teste de ponta a ponta sobe a imagem real da Bailey via Docker de verdade (prova Flyway/BotBootstrap/config-por-volume/health real) — no processo, achou e corrigiu um bug real no `DockerCliBaileyProvisioner` (DB_URL por nome de container dependia do DNS embutido do Docker, que tem um bug conhecido neste ambiente Docker Desktop+WSL2; trocado por IP direto via `docker inspect`). Limitação deliberada: smoke test real e entrega de webhook não exercitados de ponta a ponta (sem credenciais de IA reais neste ambiente) — continuam cobertos por fakes em `AgentControllerTest`. `mvn verify` passando (43 testes). |
 | 2026-12-05 | `feature/agent-provisioning-smoke-test` | Sexto item do M2: `BaileySmokeTester` manda um `POST /v1/messages` sintético pós-assinatura, provando processamento de ponta a ponta (não só que o processo subiu). Decisão deliberada: falha do smoke test marca o agente como `FAILED` em vez de desprovisionar — diferente das etapas anteriores, a instância já existe e já está assinada nesse ponto. `mvn verify` passando (41 testes). |
