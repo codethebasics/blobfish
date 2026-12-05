@@ -15,21 +15,23 @@ import java.security.SecureRandom;
 import java.util.Base64;
 
 /**
- * Cifra api_key_bailey em repouso (AES-256-GCM) - a chave bruta da Bailey
- * nunca fica em texto no banco (AGENTS.md "credenciais por agente").
- * Chave derivada via SHA-256 de blobfish.security.encryption-key pra
- * sempre ter 32 bytes, independente do tamanho do segredo configurado.
+ * Cifra qualquer credencial de agente em repouso (AES-256-GCM) - a
+ * chave bruta nunca fica em texto no banco (AGENTS.md "credenciais
+ * por agente"). Usado em api_key_bailey e evolution_api_key - mesma
+ * logica, reaproveitada em vez de duplicada por campo. Chave derivada
+ * via SHA-256 de blobfish.security.encryption-key pra sempre ter 32
+ * bytes, independente do tamanho do segredo configurado.
  */
 @Converter
 @Component
-public class ApiKeyBaileyConverter implements AttributeConverter<String, String> {
+public class EncryptedStringConverter implements AttributeConverter<String, String> {
 
     private static final int GCM_IV_LENGTH = 12;
     private static final int GCM_TAG_LENGTH = 128;
 
     private final SecretKeySpec key;
 
-    public ApiKeyBaileyConverter(BlobfishSecurityProperties properties) {
+    public EncryptedStringConverter(BlobfishSecurityProperties properties) {
         this.key = new SecretKeySpec(sha256(properties.encryptionKey()), "AES");
     }
 
@@ -50,7 +52,7 @@ public class ApiKeyBaileyConverter implements AttributeConverter<String, String>
             buffer.put(iv).put(ciphertext);
             return Base64.getEncoder().encodeToString(buffer.array());
         } catch (Exception e) {
-            throw new IllegalStateException("Falha ao cifrar api_key_bailey", e);
+            throw new IllegalStateException("Falha ao cifrar credencial", e);
         }
     }
 
@@ -71,7 +73,7 @@ public class ApiKeyBaileyConverter implements AttributeConverter<String, String>
             cipher.init(Cipher.DECRYPT_MODE, key, new GCMParameterSpec(GCM_TAG_LENGTH, iv));
             return new String(cipher.doFinal(ciphertext), StandardCharsets.UTF_8);
         } catch (Exception e) {
-            throw new IllegalStateException("Falha ao decifrar api_key_bailey", e);
+            throw new IllegalStateException("Falha ao decifrar credencial", e);
         }
     }
 

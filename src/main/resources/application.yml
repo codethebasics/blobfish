@@ -19,8 +19,9 @@ blobfish:
   security:
     jwt-secret: ${BLOBFISH_JWT_SECRET:}
     jwt-ttl: PT8H
-    # Cifra api_key_bailey em repouso (ApiKeyBaileyConverter) - segredo
-    # proprio, nao reaproveita o jwt-secret (ARCHITECTURE.md secao 6).
+    # Cifra credenciais de agente em repouso (EncryptedStringConverter:
+    # api_key_bailey, evolution_api_key) - segredo proprio, nao
+    # reaproveita o jwt-secret (ARCHITECTURE.md secao 6).
     encryption-key: ${BLOBFISH_ENCRYPTION_KEY:}
   webhook:
     # URL publica desta instancia do Blobfish, usada como callback_url

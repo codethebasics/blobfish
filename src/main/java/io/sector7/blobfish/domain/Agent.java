@@ -1,6 +1,6 @@
 package io.sector7.blobfish.domain;
 
-import io.sector7.blobfish.security.ApiKeyBaileyConverter;
+import io.sector7.blobfish.security.EncryptedStringConverter;
 import jakarta.persistence.Column;
 import jakarta.persistence.Convert;
 import jakarta.persistence.Entity;
@@ -28,7 +28,7 @@ public class Agent {
     @Column(name = "base_url", nullable = false)
     private String baseUrl;
 
-    @Convert(converter = ApiKeyBaileyConverter.class)
+    @Convert(converter = EncryptedStringConverter.class)
     @Column(name = "api_key_bailey", nullable = false)
     private String apiKeyBailey;
 
@@ -56,6 +56,20 @@ public class Agent {
      */
     @Column(nullable = false)
     private boolean provisioned;
+
+    /**
+     * Canal Evolution (WhatsApp self-hosted, M3) - nulos enquanto o
+     * agente nao tiver esse canal pareado. instanceName nao e segredo
+     * (so um identificador); apiKey e a chave especifica da instance
+     * devolvida pela Evolution na criacao (ARCHITECTURE.md M3, ADR
+     * 0002), cifrada em repouso como qualquer credencial de agente.
+     */
+    @Column(name = "evolution_instance_name")
+    private String evolutionInstanceName;
+
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "evolution_api_key")
+    private String evolutionApiKey;
 
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
@@ -131,6 +145,20 @@ public class Agent {
      */
     public void markFailed() {
         this.status = AgentStatus.FAILED;
+    }
+
+    public String evolutionInstanceName() {
+        return evolutionInstanceName;
+    }
+
+    public String evolutionApiKey() {
+        return evolutionApiKey;
+    }
+
+    /** Instance Evolution criada pra este agente (ainda nao necessariamente pareada - ver EvolutionConnectionState). */
+    public void connectEvolutionChannel(String instanceName, String apiKey) {
+        this.evolutionInstanceName = instanceName;
+        this.evolutionApiKey = apiKey;
     }
 
     public Instant createdAt() {
