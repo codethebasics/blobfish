@@ -228,8 +228,103 @@ de criação, depois decomissionamento):
 
 ## M3 — Conexão de canal via painel (não iniciado)
 
-- [ ] UI de pareamento Evolution (QR) dentro do Blobfish.
-- [ ] Onboarding WhatsApp Cloud API (Embedded Signup da Meta).
+O Blobfish chama a Evolution/Meta **diretamente** (AGENTS.md roadmap)
+— a Bailey só recebe a credencial pronta depois, nunca participa do
+pareamento. Ver `bailey/docs/INTEGRATION_GUIDE.md` seção 6 (canais já
+integrados) e `bailey/docs/PROVISIONING_RUNBOOK.md` ("Testar o canal
+Evolution localmente" + "Como isso funcionaria em produção").
+
+**Nota de escopo, não bloqueio:** conectar um canal via painel só
+funciona de ponta a ponta pra agentes **provisionados** pelo Blobfish
+(M2) — pra entregar a credencial pra Bailey é preciso atualizar as
+variáveis de ambiente do container e recriar o container `app` (sem
+tocar no `postgres`, que não é afetado — ADR 0011 da Bailey:
+"mudar a configuração de um agente já criado... exige recriar o
+container"). Pra um agente **registrado manualmente** (M1), o
+Blobfish não controla aquele container — o máximo possível é fazer o
+pareamento/Embedded Signup e **mostrar** a credencial resultante pro
+operador configurar manualmente do lado dele. Os itens abaixo
+assumem agentes provisionados; registrados manualmente ficam sem essa
+UI por ora, não é um gap a fechar neste marco.
+
+**Bloqueios de produto, não técnicos — resolver antes dos itens
+marcados:**
+
+- [ ] **Decisão: topologia do servidor Evolution.** Evolution é
+      multi-tenant por natureza (um servidor, N `instance`, um número
+      por `instance`) — um servidor compartilhado com uma instance
+      por cliente (mais barato, dados de sessão de todos no mesmo
+      banco do Evolution) ou um servidor Evolution por cliente (mesmo
+      isolamento da Bailey, custo de infra maior)? Decisão de
+      produto/custo — não implementar `EvolutionClient` (abaixo)
+      assumindo uma topologia específica antes disso estar decidido;
+      o cliente HTTP em si (criar instance, buscar QR, checar status)
+      funciona igual nas duas — só muda de onde vem
+      `EVOLUTION_BASE_URL`/`EVOLUTION_GLOBAL_API_KEY` (config única do
+      Blobfish por ora vs. por tenant).
+- [ ] **Pré-requisito externo: conta de desenvolvedor Meta.** Embedded
+      Signup exige um app registrado em developers.facebook.com com o
+      produto WhatsApp configurado (App ID/App Secret do *Blobfish*,
+      não por agente) e verificação de negócio da Meta — isso é
+      configuração de conta fora do código, não algo que se
+      implementa. Não começar os itens de WhatsApp Cloud abaixo antes
+      dessa conta existir.
+
+**Itens de implementação** (cada um numa branch própria; Evolution
+primeiro — não depende de verificação de negócio externa):
+
+### Evolution (WhatsApp self-hosted)
+
+- [ ] `EvolutionClient` (porta + implementação real via `RestClient`,
+      fake nos testes, mesmo padrão de `BaileyClient`): cria uma
+      `instance` (`POST /instance/create`) e busca o QR/status de
+      conexão — `feature/evolution-client`.
+- [ ] Persistir credenciais Evolution por agente (`instance_name`,
+      `api_key` da instance — cifradas em repouso, mesmo padrão de
+      `api_key_bailey`) — coluna(s) nova(s) em `agents` ou tabela
+      própria — `feature/agent-evolution-credentials`.
+- [ ] `BaileyProvisioner` ganha a capacidade de reconfigurar: recria
+      **só** o container `app` com variáveis de ambiente novas, sem
+      tocar no `postgres` (que continua rodando com os mesmos dados)
+      — necessário pra injetar `EVOLUTION_ENABLED`/credenciais numa
+      instância já provisionada. Reaproveitado pelo WhatsApp Cloud
+      API abaixo, não construir de novo lá —
+      `feature/bailey-provisioner-reconfigure`.
+- [ ] `POST /v1/agents/{id}/channels/evolution` inicia o pareamento:
+      cria a `instance`, devolve o QR pro painel mostrar —
+      `feature/agent-evolution-pairing-start`.
+- [ ] Endpoint/polling de status de conexão; ao conectar, reconfigura
+      o agente (liga o canal, recria o container `app` via item
+      acima) — `feature/agent-evolution-pairing-complete`.
+- [ ] Decomissionamento: ao desconectar o canal ou deletar o agente,
+      remove a `instance` Evolution também (best-effort, mesmo
+      espírito do `deprovision` do M2) —
+      `feature/agent-evolution-deprovision`.
+
+### WhatsApp Cloud API (Embedded Signup da Meta)
+
+- [ ] Config da aplicação Meta do próprio Blobfish (App ID/App
+      Secret) — segredo de infraestrutura do Blobfish, não por agente
+      — `feature/meta-app-config`.
+- [ ] `MetaGraphClient` (porta + implementação real via `RestClient`,
+      fake nos testes): troca o `code` do Embedded Signup por um
+      token de longa duração, descobre `phone_number_id`/`waba_id`, e
+      assina o app na WABA — `feature/meta-graph-client`.
+- [ ] Persistir credenciais WhatsApp Cloud por agente (`access_token`,
+      `phone_number_id`, `app_secret`, `verify_token` — cifradas) —
+      `feature/agent-whatsapp-credentials`.
+- [ ] `POST /v1/agents/{id}/channels/whatsapp-cloud` recebe o `code`
+      do fluxo de Embedded Signup do frontend e completa a troca —
+      `feature/agent-whatsapp-embedded-signup`.
+- [ ] Reconfigura o agente com as credenciais (reaproveita a
+      capacidade de reconfigurar do Evolution, não duplicar) —
+      `feature/agent-whatsapp-channel-enable`.
+
+**Teste de ponta a ponta:** provavelmente vai precisar do mesmo
+tratamento "real até onde dá, fake no resto" do M2 — Evolution exige
+um número de WhatsApp real pra parear (não automatizável em CI) e
+Embedded Signup exige conta de negócio verificada na Meta. Decidir o
+escopo exato quando chegar nesse item, não antecipar agora.
 
 ## Histórico
 
