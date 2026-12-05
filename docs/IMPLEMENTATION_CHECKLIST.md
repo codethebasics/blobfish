@@ -124,13 +124,18 @@ manual que esta automação substitui.
 processo"; ordem sugerida — infraestrutura primeiro, depois a API
 de criação, depois decomissionamento):
 
-- [ ] `BaileyProvisioner`: porta própria (interface, ao lado de
-      `BaileyClient`) + implementação real via cliente Docker (ex.
-      `docker-java`), fake nos testes — cria uma network isolada, aloca
-      `DB_PORT`/`APP_PORT` livres no host, sobe os dois containers
-      (`postgres` + `app`, mesmo par do `docker-compose.yml` da
-      Bailey) a partir da imagem publicada —
-      `feature/bailey-docker-provisioner`.
+- [x] `BaileyProvisioner`: porta própria (interface, ao lado de
+      `BaileyClient`) + implementação real via **CLI do `docker`**
+      (subprocess) — não `docker-java`: esta máquina já mostrou
+      incompatibilidade entre clientes Docker Java antigos e o Docker
+      Desktop atual, enquanto o CLI funciona sem configuração extra
+      (ver memória de ambiente). Cria uma network isolada por agente,
+      aloca `DB_PORT`/`APP_PORT` livres no host, sobe `postgres`
+      (`pgvector/pgvector:pg17`, mesma imagem da Bailey) e espera
+      `pg_isready` antes do `app` (imagem publicada, repositório
+      configurável via `blobfish.provisioning.image-repository`).
+      Rollback automático se qualquer etapa falhar. Testado contra o
+      Docker real desta máquina, sem fake — `feature/bailey-docker-provisioner`.
 - [ ] Geração do config por agente: monta o fragmento `bailey.bot.*`
       (nome, system prompt mínimo, sem ferramentas por padrão) como um
       arquivo montado via volume (`spring.config.additional-location`,
@@ -184,6 +189,7 @@ de criação, depois decomissionamento):
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/bailey-docker-provisioner` | Primeiro item de implementação do M2: `BaileyProvisioner` sobe/derruba uma instância Bailey (postgres + app) isolada numa network Docker própria, via CLI do `docker` (não `docker-java` — evita o mesmo problema de compatibilidade já documentado nesta máquina). Rollback automático em falha. Ainda não sabe nada sobre credenciais de negócio — só repassa env vars arbitrárias (`ProvisioningRequest.appEnvironment`), que é responsabilidade do próximo item. Testado contra o Docker real desta máquina. `mvn verify` passando (20 testes). |
 | 2026-12-05 | develop (sem branch — só doc) | Bailey implementou `DELETE /v1/webhooks/subscriptions/{id}` (commit `fd1f539`, merge `e5b49a4`), fechando o gap deixado em aberto na entrada anterior. Conferido contra o que o `RestClientBaileyClient` do Blobfish já chamava — contrato idêntico, nenhuma mudança de código necessária aqui. `DELETE /v1/agents/{id}` agora cancela a assinatura de ponta a ponta. |
 | 2026-12-05 | `feature/agent-webhook-unsubscribe-on-delete` | Ao remover um agente, o Blobfish agora tenta cancelar a assinatura do webhook na Bailey (guarda o `subscription_id` desde a criação, coluna nova `V2__agents_webhook_subscription_id.sql`). Best-effort: falha ao cancelar não bloqueia a remoção local. Resolve a dívida deixada no M1 do lado do Blobfish — o lado da Bailey (o endpoint `DELETE` em si) continua pendente, ver item acima e resumo entregue à parte. `mvn verify` passando (16 testes). |
 | 2026-12-04 | master | M1 completo: infraestrutura base, tenants/usuários/login JWT, isolamento por tenant, CRUD de agentes + `BaileyClient`, ingestão de eventos com HMAC + idempotência, métricas por agente/tenant, CI. `mvn verify` passando (15 testes). Gap conhecido: `DELETE /v1/agents/{id}` não cancela a assinatura na Bailey (ver nota na seção Agentes). |
