@@ -99,7 +99,7 @@ contrato, escopo) é produzido pra quem mantém a Bailey implementar lá.
 - [x] `GET /v1/tenants/me/metrics?from=&to=` — agregado de todos os
       agentes do tenant logado.
 
-## M2 — Provisionamento automatizado (não iniciado)
+## M2 — Provisionamento automatizado (completo)
 
 Decisão de arquitetura já tomada do lado da Bailey: ADR
 `bailey/docs/adr/0011-saas-via-n-instancias-isoladas-nao-multi-tenant.md`
@@ -191,18 +191,40 @@ de criação, depois decomissionamento):
       (`Agent.markFailed()`) em vez de `CONNECTED`, pro tenant
       conseguir ver/corrigir em vez de só receber um erro sem nada
       salvo — `feature/agent-provisioning-smoke-test`.
-- [ ] Decomissionamento: quando um agente foi **provisionado** pelo
-      Blobfish (não só registrado), `DELETE /v1/agents/{id}` também
-      para/remove o container e descarta o volume — cuidado com LGPD,
-      ver seção "Decomissionar uma instância" do runbook (exportar
-      contatos antes de descartar, se aplicável) —
-      `feature/agent-deprovision-on-delete`.
-- [ ] Teste de ponta a ponta: um teste de integração sobe um container
-      Bailey real (Testcontainers ou a imagem publicada) e prova o
-      fluxo completo — provisiona → health → smoke test → métricas
-      chegando via webhook — critério de "demonstrável" igual ao que a
-      Bailey exige pra tagear um marco. Parte do item anterior, sem
-      branch própria.
+- [x] Decomissionamento: `Agent.provisioned` (coluna nova, `V3`)
+      distingue um agente provisionado pelo Blobfish de um registrado
+      manualmente. `DELETE /v1/agents/{id}` agora também chama
+      `baileyProvisioner.deprovision()` quando `provisioned=true`,
+      além de tentar cancelar o webhook (já existente). O postgres
+      provisionado não usa volume nomeado — remover o container já
+      descarta os dados junto, sem passo separado. **LGPD, limitação
+      deliberada**: não automatizei exportar/apagar contatos por
+      `externalId` antes de descartar (seção "Decomissionar uma
+      instância" do runbook) porque a Bailey não expõe um jeito de
+      listar todos os contatos de uma instância (só export/delete por
+      id já conhecido) — decisão de reter ou não os dados continua
+      manual, do lado de quem opera — `feature/agent-deprovision-on-delete`.
+- [x] Teste de ponta a ponta: sobe a imagem **real** da Bailey
+      (`ghcr.io/codethebasics/bailey:develop`, não mais o stand-in
+      `postgres:17-alpine` usado nos outros testes) via Docker de
+      verdade — prova Flyway migrando, `BotBootstrap`, config por
+      agente montado via volume, e `/actuator/health` respondendo
+      saudável. No processo, expôs e corrigiu um bug real:
+      `DockerCliBaileyProvisioner` montava `DB_URL` com o *nome* do
+      container postgres, dependendo do DNS embutido do Docker na
+      network — esta máquina de dev tem um bug conhecido (Docker
+      Desktop + WSL2, MTU/"Message too long" no resolver `127.0.0.11`)
+      que quebra essa resolução. Corrigido para resolver e usar o
+      **IP** do container direto (`docker inspect`), que não depende
+      dessa camada — mais robusto independente do ambiente.
+      **Limitação deliberada**: não exercita o smoke test real
+      (`POST /v1/messages`) nem entrega de webhook — ambos dependem
+      de credenciais reais da Anthropic/OpenAI e de uma URL de
+      callback alcançável, não disponíveis neste ambiente. Essas duas
+      etapas continuam cobertas por fakes em `AgentControllerTest`.
+      Parte do item anterior, sem branch própria.
+
+**M2 completo.** `mvn verify` passando (43 testes). Próximo marco: M3.
 
 ## M3 — Conexão de canal via painel (não iniciado)
 
@@ -213,6 +235,7 @@ de criação, depois decomissionamento):
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-deprovision-on-delete` | Sétimo e último item do M2 — **M2 completo**. `Agent.provisioned` (`V3`) distingue agente provisionado de registrado; `DELETE /v1/agents/{id}` também derruba o container quando aplicável. Teste de ponta a ponta sobe a imagem real da Bailey via Docker de verdade (prova Flyway/BotBootstrap/config-por-volume/health real) — no processo, achou e corrigiu um bug real no `DockerCliBaileyProvisioner` (DB_URL por nome de container dependia do DNS embutido do Docker, que tem um bug conhecido neste ambiente Docker Desktop+WSL2; trocado por IP direto via `docker inspect`). Limitação deliberada: smoke test real e entrega de webhook não exercitados de ponta a ponta (sem credenciais de IA reais neste ambiente) — continuam cobertos por fakes em `AgentControllerTest`. `mvn verify` passando (43 testes). |
 | 2026-12-05 | `feature/agent-provisioning-smoke-test` | Sexto item do M2: `BaileySmokeTester` manda um `POST /v1/messages` sintético pós-assinatura, provando processamento de ponta a ponta (não só que o processo subiu). Decisão deliberada: falha do smoke test marca o agente como `FAILED` em vez de desprovisionar — diferente das etapas anteriores, a instância já existe e já está assinada nesse ponto. `mvn verify` passando (41 testes). |
 | 2026-12-05 | `feature/agent-provisioned-creation` | Quinto item do M2: `POST /v1/agents` ganha o modo provisionar no mesmo endpoint, decidido pela forma do payload. `AgentService.createProvisioned` junta provisioner + config template + credenciais + health check num fluxo real, com rollback automático em falha. `BaileyHealthChecker` extraído como interface (`HttpBaileyHealthChecker` real) pra ter fake nos testes de orquestração. `mvn verify` passando (41 testes). |
 | 2026-12-05 | `feature/bailey-provisioning-healthcheck` | Quarto item do M2: `BaileyHealthChecker` faz polling de `/actuator/health` até responder 200, mesmo contrato do healthcheck do `docker-compose.yml` da Bailey, checado do host. Testado contra um `HttpServer` do JDK (Docker-agnóstica de propósito), não a imagem real — essa prova fica pro teste de ponta a ponta. `mvn verify` passando (36 testes). |
