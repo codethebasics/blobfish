@@ -104,6 +104,16 @@ public class Agent {
         return status;
     }
 
+    /**
+     * Smoke test pos-provisionamento falhou (IMPLEMENTATION_CHECKLIST.md,
+     * M2) - a instancia existe e a assinatura de webhook ja foi feita,
+     * so o processamento de ponta a ponta nao funcionou. Marca o
+     * registro em vez de desfaze-lo, pro tenant conseguir ver/corrigir.
+     */
+    public void markFailed() {
+        this.status = AgentStatus.FAILED;
+    }
+
     public Instant createdAt() {
         return createdAt;
     }
