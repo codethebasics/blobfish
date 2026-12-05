@@ -324,10 +324,23 @@ primeiro — não depende de verificação de negócio externa):
       senha de volta, e agora mescla o env novo com o antigo (não
       sobrescreve mais `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`/bootstrap
       key a cada reconfiguração) — `feature/agent-evolution-pairing-complete`.
-- [ ] Decomissionamento: ao desconectar o canal ou deletar o agente,
-      remove a `instance` Evolution também (best-effort, mesmo
-      espírito do `deprovision` do M2) —
+- [x] Decomissionamento: `EvolutionClient.deleteInstance` (`DELETE
+      /instance/delete/{nome}`, confirmado contra a documentação
+      oficial). `DELETE /v1/agents/{id}/channels/evolution` desconecta
+      o canal — remove a `instance` (best-effort) e volta o agente ao
+      estado "nunca pareado" (`Agent.disconnectEvolutionChannel`),
+      permitindo parear de novo depois. `AgentService.deleteForTenant`
+      também remove a `instance` do agente ao deletá-lo, mesmo
+      espírito best-effort do cancelamento de webhook e do
+      `deprovision` de container já existentes. **Limitação
+      deliberada**: desconectar não desfaz a reconfiguração da Bailey
+      (o container continua com o env antigo) — fora de escopo deste
+      item, um pareamento novo sobrescreve essas variáveis de novo —
       `feature/agent-evolution-deprovision`.
+
+**Evolution (WhatsApp self-hosted) completo.** Resta o pré-requisito
+externo (conta de desenvolvedor Meta) antes de começar o WhatsApp
+Cloud API abaixo.
 
 ### WhatsApp Cloud API (Embedded Signup da Meta)
 
@@ -358,6 +371,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-evolution-deprovision` | Sexto e último item da seção Evolution do M3 — **Evolution completo**. `EvolutionClient.deleteInstance` (`DELETE /instance/delete/{nome}`, endpoint confirmado contra a documentação oficial antes de implementar). Novo `DELETE /v1/agents/{id}/channels/evolution` desconecta o canal (remove a instance best-effort, volta o agente a "nunca pareado"); `AgentService.deleteForTenant` também remove a instance ao deletar o agente, mesmo espírito best-effort já usado pro webhook/container. Limitação deliberada: desconectar não desfaz a reconfiguração da Bailey (container mantém o env antigo até um novo pareamento). `mvn verify` passando (65 testes). |
 | 2026-12-05 | `feature/agent-evolution-pairing-complete` | Quinto item do M3: `GET /v1/agents/{id}/channels/evolution` consulta o status do pareamento e, na primeira vez que vê `OPEN`, reconfigura o container `app` com as credenciais da instance e habilita o canal (`Agent.evolutionChannelEnabled`, `V5`) — chamadas seguintes não recriam o container. Resolveu a pendência deixada no item anterior redesenhando `BaileyProvisioner.reconfigure()`: em vez de exigir a mesma `dbPassword` do provisionamento original de volta, recupera-a do ambiente do container antigo (`docker inspect`) e mescla o env novo com o antigo, preservando chaves de IA e bootstrap key que antes eram perdidas a cada reconfiguração. `mvn verify` passando (60 testes). |
 | 2026-12-05 | `feature/agent-evolution-pairing-start` | Quarto item do M3: `POST /v1/agents/{id}/channels/evolution` cria a `instance` na Evolution e guarda a credencial no agente. Guard-rails: `422` pra agente não provisionado, `409` pra instance já criada. Resposta nunca expõe a api key da instance. `mvn verify` passando (55 testes). |
 | 2026-12-05 | `feature/bailey-provisioner-reconfigure` | Terceiro item do M3: `BaileyProvisioner.reconfigure()` recria só o container `app` (env/volumes novos), mantendo `postgres` e a porta do host intactos. Achou uma tensão com decisão anterior do M2 (`dbPassword` não persistida) — documentado como pendência explícita pro próximo item que de fato chama `reconfigure()`. Testado contra o Docker real. `mvn verify` passando (50 testes). |
