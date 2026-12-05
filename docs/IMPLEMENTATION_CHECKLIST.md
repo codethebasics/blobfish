@@ -5,6 +5,26 @@ pras convenções e `ARCHITECTURE.md` pro desenho completo. Marcos
 seguem a mesma disciplina da Bailey: cada marco só é fechado com
 `mvn verify` passando e os itens abaixo marcados.
 
+## Regra de processo
+
+**Cada item não marcado deste checklist é implementado em uma branch
+própria**, criada a partir de `develop`: `feature/<nome-descritivo>`
+(slug sugerido ao lado de cada item, quando já definido). A branch é
+criada antes da primeira edição de arquivo. Ao concluir: commit na
+feature branch, checkout pra `develop`, merge `--no-ff`, push de
+`develop` pro remoto, branch local apagada.
+
+**Este documento é atualizado na mesma sessão em que o item é
+concluído** — nunca depois, como tarefa separada. Isso inclui marcar
+o checkbox e escrever a entrada em "Histórico" (o que foi feito + que
+problema resolve). Um item só é considerado concluído quando o
+documento também reflete isso.
+
+Se a implementação exigir uma mudança do lado da Bailey (repositório
+irmão, `../../bailey/bailey`), essa mudança **não** é feita por quem
+trabalha neste repositório — só um resumo da necessidade (endpoint,
+contrato, escopo) é produzido pra quem mantém a Bailey implementar lá.
+
 ## M1 — Fundação (tenants, usuários, agentes, ingestão, métricas)
 
 ### Infraestrutura base
@@ -45,12 +65,14 @@ seguem a mesma disciplina da Bailey: cada marco só é fechado com
       de verdade (ver `ARCHITECTURE.md` seção 4), assina o webhook,
       salva.
 - [x] `GET /v1/agents` / `GET /v1/agents/{id}` — só do tenant logado.
-- [x] `DELETE /v1/agents/{id}` — remove o registro local. **Gap
-      conhecido**: a Bailey ainda não expõe um endpoint de
-      cancelamento de assinatura de webhook (`INTEGRATION_GUIDE.md`
-      seção 5 só documenta `POST`), então a assinatura fica órfã do
-      lado da Bailey até esse endpoint existir — decisão tomada
-      explicitamente, não um descuido.
+- [x] `DELETE /v1/agents/{id}` — remove o registro local.
+- [ ] `DELETE /v1/agents/{id}` cancela a assinatura do webhook na
+      Bailey antes de remover o registro local — bloqueado até agora
+      porque a Bailey não expõe um endpoint de cancelamento
+      (`INTEGRATION_GUIDE.md` seção 5 só documenta `POST`). Exige
+      guardar o `subscription_id` devolvido pela Bailey (coluna nova
+      em `agents`) e um endpoint novo do lado da Bailey —
+      `feature/agent-webhook-unsubscribe-on-delete`.
 - [x] Client HTTP pra Bailey: interface própria (`BaileyClient`),
       implementação real via `RestClient` + fake/mock nos testes —
       nenhum teste chama uma Bailey de verdade (`AGENTS.md`).
