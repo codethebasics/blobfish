@@ -82,6 +82,29 @@ public class Agent {
     @Column(name = "evolution_channel_enabled", nullable = false)
     private boolean evolutionChannelEnabled;
 
+    /**
+     * Canal WhatsApp Cloud API (Embedded Signup da Meta, M3) - nulos
+     * enquanto o agente nao tiver esse canal conectado. phoneNumberId/
+     * wabaId nao sao segredo (so identificadores devolvidos pelo SDK
+     * JS do Embedded Signup, ver MetaGraphClient); accessToken e
+     * verifyToken sao cifrados em repouso como qualquer credencial de
+     * agente (verifyToken e gerado pelo Blobfish, usado pra validar o
+     * desafio de assinatura do webhook da Meta).
+     */
+    @Column(name = "whatsapp_phone_number_id")
+    private String whatsAppPhoneNumberId;
+
+    @Column(name = "whatsapp_waba_id")
+    private String whatsAppWabaId;
+
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "whatsapp_access_token")
+    private String whatsAppAccessToken;
+
+    @Convert(converter = EncryptedStringConverter.class)
+    @Column(name = "whatsapp_verify_token")
+    private String whatsAppVerifyToken;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -192,6 +215,30 @@ public class Agent {
         this.evolutionInstanceName = null;
         this.evolutionApiKey = null;
         this.evolutionChannelEnabled = false;
+    }
+
+    public String whatsAppPhoneNumberId() {
+        return whatsAppPhoneNumberId;
+    }
+
+    public String whatsAppWabaId() {
+        return whatsAppWabaId;
+    }
+
+    public String whatsAppAccessToken() {
+        return whatsAppAccessToken;
+    }
+
+    public String whatsAppVerifyToken() {
+        return whatsAppVerifyToken;
+    }
+
+    /** Credenciais do canal WhatsApp Cloud obtidas apos o Embedded Signup (MetaGraphClient). */
+    public void connectWhatsAppCloudChannel(String phoneNumberId, String wabaId, String accessToken, String verifyToken) {
+        this.whatsAppPhoneNumberId = phoneNumberId;
+        this.whatsAppWabaId = wabaId;
+        this.whatsAppAccessToken = accessToken;
+        this.whatsAppVerifyToken = verifyToken;
     }
 
     public Instant createdAt() {
