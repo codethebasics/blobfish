@@ -385,9 +385,15 @@ Cloud API abaixo.
       da Bailey** — item seguinte, reaproveita
       `BaileyProvisioner#reconfigure` como o Evolution —
       `feature/agent-whatsapp-embedded-signup`.
-- [ ] Reconfigura o agente com as credenciais (reaproveita a
-      capacidade de reconfigurar do Evolution, não duplicar) —
-      `feature/agent-whatsapp-channel-enable`.
+- [x] Reconfigura o agente com as credenciais: `Agent.whatsAppChannelEnabled`
+      (coluna nova `V7`). `WhatsAppChannelService.connectChannel`
+      reaproveita `BaileyProvisioner#reconfigure` (mesma mecânica do
+      Evolution — env `WHATSAPP_ENABLED`/`WHATSAPP_PHONE_NUMBER_ID`/
+      `WHATSAPP_WABA_ID`/`WHATSAPP_ACCESS_TOKEN`/`WHATSAPP_VERIFY_TOKEN`
+      + remonta o `bot.yml`) e habilita o canal no mesmo fluxo que
+      guarda as credenciais — diferente do Evolution, o Embedded
+      Signup já conclui de forma síncrona, não precisa de endpoint de
+      polling separado — `feature/agent-whatsapp-channel-enable`.
 
 **Teste de ponta a ponta:** provavelmente vai precisar do mesmo
 tratamento "real até onde dá, fake no resto" do M2 — Evolution exige
@@ -399,6 +405,7 @@ escopo exato quando chegar nesse item, não antecipar agora.
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/agent-whatsapp-channel-enable` | Quinto e último item de implementação da seção WhatsApp Cloud API do M3 — **itens de implementação do M3 completos** (resta só o teste de ponta a ponta, escopo a decidir). `Agent.whatsAppChannelEnabled` (`V7`); `WhatsAppChannelService.connectChannel` reconfigura o container `app` com as credenciais WhatsApp Cloud (`BaileyProvisioner#reconfigure`, mesma mecânica do Evolution) e habilita o canal no mesmo fluxo síncrono do Embedded Signup — sem precisar de um endpoint de polling separado como o Evolution. `mvn verify` passando (77 testes). |
 | 2026-12-05 | `feature/agent-whatsapp-embedded-signup` | Quarto item da seção WhatsApp Cloud API do M3: `POST /v1/agents/{id}/channels/whatsapp-cloud` completa o Embedded Signup — troca o `code` por um token (`MetaGraphClient`), assina o app na WABA, gera um `verifyToken` próprio e guarda tudo no agente. Guard-rails: `422`/`409` mesmo padrão do Evolution. Ainda não liga o canal do lado da Bailey (próximo item). `mvn verify` passando (75 testes). |
 | 2026-12-05 | `feature/agent-whatsapp-credentials` | Terceiro item da seção WhatsApp Cloud API do M3: `Agent` ganha `whatsAppPhoneNumberId`/`whatsAppWabaId`/`whatsAppAccessToken`/`whatsAppVerifyToken` (colunas novas `V6`, os dois últimos cifrados). `mvn verify` passando (69 testes). |
 | 2026-12-05 | `feature/meta-graph-client` | Segundo item da seção WhatsApp Cloud API do M3: `MetaGraphClient` troca o `code` do Embedded Signup por um token (`GET /oauth/access_token`) e assina o app na WABA do cliente (`POST /{wabaId}/subscribed_apps`). Achado que corrigiu o escopo do item seguinte: `phone_number_id`/`waba_id` vêm do frontend (evento `WA_EMBEDDED_SIGNUP` do SDK JS), não são descobertos pelo backend via Graph API — ajustei a redação dos dois próximos itens pra refletir isso. Limitação deliberada: endpoints não confirmados 100% contra a doc oficial (busca inconclusiva) — seguem o padrão amplamente documentado do fluxo de Tech Provider, mas precisam ser conferidos contra uma conta/app real antes de produção. `mvn verify` passando (68 testes). |
