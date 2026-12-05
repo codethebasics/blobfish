@@ -175,6 +175,8 @@ class AgentControllerTest extends AbstractIntegrationTest {
         assertThat(baileyClient.unsubscribeCalls()).hasSize(1);
         assertThat(baileyClient.unsubscribeCalls().getFirst().apiKeyBailey()).isEqualTo("chave");
         assertThat(baileyClient.unsubscribeCalls().getFirst().subscriptionId()).isEqualTo("sub-1");
+        // agente registrado manualmente - nao provisionado pelo Blobfish, nao deve derrubar container nenhum
+        assertThat(baileyProvisioner.deprovisionedAgentIds()).isEmpty();
     }
 
     @Test
@@ -314,5 +316,32 @@ class AgentControllerTest extends AbstractIntegrationTest {
         assertThat(baileyProvisioner.deprovisionedAgentIds()).containsExactly(agentId);
         assertThat(agentRepository.findAllByTenantId(tenant.id().value())).isEmpty();
         assertThat(baileyClient.calls()).isEmpty();
+    }
+
+    @Test
+    void deletaAgenteProvisionadoTambemDerrubaOContainer() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+
+        String response = mockMvc.perform(post("/v1/agents")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("""
+                                {"name":"Recepcao","anthropic_api_key":"chave-anthropic","openai_api_key":"chave-openai"}
+                                """))
+                .andExpect(status().isCreated())
+                .andReturn().getResponse().getContentAsString();
+        String agentId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
+
+        assertThat(baileyProvisioner.deprovisionedAgentIds()).isEmpty(); // nada ainda, so criado
+
+        mockMvc.perform(delete("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        assertThat(baileyProvisioner.deprovisionedAgentIds()).containsExactly(agentId);
+        assertThat(baileyClient.unsubscribeCalls()).hasSize(1);
+
+        mockMvc.perform(get("/v1/agents/" + agentId).header("Authorization", "Bearer " + token))
+                .andExpect(status().isNotFound());
     }
 }

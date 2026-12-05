@@ -62,7 +62,7 @@ public class AgentService {
 
     /** Registro manual de uma Bailey já provisionada em outro lugar (M1). */
     public Agent create(TenantId tenantId, String name, String baseUrl, String apiKeyBailey) {
-        return subscribeAndSave(AgentId.newId(), tenantId, name, baseUrl, apiKeyBailey);
+        return subscribeAndSave(AgentId.newId(), tenantId, name, baseUrl, apiKeyBailey, false);
     }
 
     /**
@@ -103,7 +103,7 @@ public class AgentService {
         try {
             ProvisionedBaileyInstance instance = baileyProvisioner.provision(provisioningRequest);
             healthChecker.waitUntilHealthy(instance.baseUrl());
-            agent = subscribeAndSave(agentId, tenantId, name, instance.baseUrl(), credentials.bootstrapApiKey());
+            agent = subscribeAndSave(agentId, tenantId, name, instance.baseUrl(), credentials.bootstrapApiKey(), true);
         } catch (RuntimeException e) {
             log.warn("Criacao do agente provisionado {} falhou, desprovisionando a instancia", agentIdValue, e);
             baileyProvisioner.deprovision(agentIdValue);
@@ -137,6 +137,22 @@ public class AgentService {
      * estiver fora do ar, loga um aviso mas remove o registro local
      * assim mesmo. O tenant e quem decide se quer desconectar um
      * agente, nao devia ficar preso a disponibilidade da Bailey dele.
+     *
+     * Se o agente foi provisionado pelo Blobfish (nao so registrado),
+     * tambem derruba o container (PROVISIONING_RUNBOOK.md,
+     * "Decomissionar uma instancia") - best-effort, mesmo motivo
+     * acima. O postgres provisionado nao usa volume nomeado
+     * (DockerCliBaileyProvisioner), entao remover o container ja
+     * descarta os dados junto - nao ha um passo separado de "volume".
+     *
+     * LGPD: o runbook tambem sugere exportar/apagar contatos por
+     * `externalId` antes de descartar, quando aplicavel - nao
+     * automatizado aqui porque a Bailey nao expoe um jeito de listar
+     * todos os contatos de uma instancia (so export/delete por id
+     * conhecido), entao o Blobfish nao tem como descobrir quais
+     * existem pra fazer isso sozinho. Decisao de reter ou nao os
+     * dados antes de decomissionar continua manual, do lado de quem
+     * opera (mesma ressalva do runbook).
      */
     public void deleteForTenant(AgentId agentId, TenantId tenantId) {
         Agent agent = getForTenant(agentId, tenantId);
@@ -150,17 +166,22 @@ public class AgentService {
             }
         }
 
+        if (agent.provisioned()) {
+            baileyProvisioner.deprovision(agentId.value().toString());
+        }
+
         agentRepository.delete(agent);
     }
 
-    private Agent subscribeAndSave(AgentId agentId, TenantId tenantId, String name, String baseUrl, String apiKeyBailey) {
+    private Agent subscribeAndSave(AgentId agentId, TenantId tenantId, String name, String baseUrl,
+                                    String apiKeyBailey, boolean provisioned) {
         String webhookSecret = KeyGenerators.string().generateKey();
         String callbackUrl = webhookProperties.callbackBaseUrl() + "/v1/agents/" + agentId.value() + "/events";
 
         WebhookSubscription subscription = baileyClient.subscribeWebhook(baseUrl, apiKeyBailey, callbackUrl, webhookSecret);
 
         Agent agent = new Agent(agentId, tenantId, name, baseUrl, apiKeyBailey, webhookSecret,
-                AgentStatus.CONNECTED, subscription.id());
+                AgentStatus.CONNECTED, subscription.id(), provisioned);
         return agentRepository.save(agent);
     }
 }

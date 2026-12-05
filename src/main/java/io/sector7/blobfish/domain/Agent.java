@@ -48,6 +48,15 @@ public class Agent {
     @Column(nullable = false)
     private AgentStatus status;
 
+    /**
+     * Distingue um agente provisionado pelo Blobfish (container
+     * próprio, M2 - DELETE também derruba o container) de um
+     * registrado manualmente apontando pra uma Bailey já existente
+     * (M1 - DELETE só esquece o registro).
+     */
+    @Column(nullable = false)
+    private boolean provisioned;
+
     @Column(name = "created_at", nullable = false)
     private Instant createdAt;
 
@@ -56,11 +65,16 @@ public class Agent {
 
     public Agent(AgentId id, TenantId tenantId, String name, String baseUrl,
                  String apiKeyBailey, String webhookSecret, AgentStatus status) {
-        this(id, tenantId, name, baseUrl, apiKeyBailey, webhookSecret, status, null);
+        this(id, tenantId, name, baseUrl, apiKeyBailey, webhookSecret, status, null, false);
     }
 
     public Agent(AgentId id, TenantId tenantId, String name, String baseUrl, String apiKeyBailey,
                  String webhookSecret, AgentStatus status, String baileyWebhookSubscriptionId) {
+        this(id, tenantId, name, baseUrl, apiKeyBailey, webhookSecret, status, baileyWebhookSubscriptionId, false);
+    }
+
+    public Agent(AgentId id, TenantId tenantId, String name, String baseUrl, String apiKeyBailey,
+                 String webhookSecret, AgentStatus status, String baileyWebhookSubscriptionId, boolean provisioned) {
         this.id = id.value();
         this.tenantId = tenantId.value();
         this.name = name;
@@ -69,6 +83,7 @@ public class Agent {
         this.webhookSecret = webhookSecret;
         this.status = status;
         this.baileyWebhookSubscriptionId = baileyWebhookSubscriptionId;
+        this.provisioned = provisioned;
         this.createdAt = Instant.now();
     }
 
@@ -102,6 +117,10 @@ public class Agent {
 
     public AgentStatus status() {
         return status;
+    }
+
+    public boolean provisioned() {
+        return provisioned;
     }
 
     /**
