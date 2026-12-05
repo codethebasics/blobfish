@@ -258,13 +258,13 @@ marcados:**
       do WhatsApp, não conversas/contatos (isso continua isolado por
       agente no Postgres da própria Bailey). Ver
       `docs/adr/0002-evolution-servidor-compartilhado.md`.
-- [ ] **Pré-requisito externo: conta de desenvolvedor Meta.** Embedded
+- [x] **Pré-requisito externo: conta de desenvolvedor Meta.** Embedded
       Signup exige um app registrado em developers.facebook.com com o
       produto WhatsApp configurado (App ID/App Secret do *Blobfish*,
       não por agente) e verificação de negócio da Meta — isso é
       configuração de conta fora do código, não algo que se
-      implementa. Não começar os itens de WhatsApp Cloud abaixo antes
-      dessa conta existir.
+      implementa. Confirmado pelo usuário que a conta já existe —
+      itens de WhatsApp Cloud abaixo liberados.
 
 **Itens de implementação** (cada um numa branch própria; Evolution
 primeiro — não depende de verificação de negócio externa):
@@ -395,16 +395,29 @@ Cloud API abaixo.
       Signup já conclui de forma síncrona, não precisa de endpoint de
       polling separado — `feature/agent-whatsapp-channel-enable`.
 
-**Teste de ponta a ponta:** provavelmente vai precisar do mesmo
-tratamento "real até onde dá, fake no resto" do M2 — Evolution exige
-um número de WhatsApp real pra parear (não automatizável em CI) e
-Embedded Signup exige conta de negócio verificada na Meta. Decidir o
-escopo exato quando chegar nesse item, não antecipar agora.
+- [x] **Teste de ponta a ponta — escopo decidido: "real até onde dá,
+      fake no canal"** (mesmo tratamento do M2, confirmado via
+      `AskUserQuestion`). `BaileyEndToEndProvisioningTest` ganhou um
+      segundo método contra a imagem **real** da Bailey: prova
+      `BaileyProvisioner#reconfigure` de verdade (container `app`
+      recriado na mesma porta, `postgres` intocado, env de canal
+      mesclado preservando as chaves de IA, `/actuator/health`
+      saudável depois do restart). **Limitação deliberada**:
+      Evolution/Meta em si continuam fake — exigem um número de
+      WhatsApp de teste pareável e uma conta Meta verificada, que não
+      existem neste ambiente; a chamada HTTP em si já é provada por
+      `RestClientEvolutionClient`/`RestClientMetaGraphClient` (servidor
+      fake) e a orquestração de negócio pelos fakes em
+      `EvolutionChannelControllerTest`/`WhatsAppChannelControllerTest`
+      — `feature/m3-end-to-end-test`.
+
+**M3 completo.** `mvn verify` passando (78 testes).
 
 ## Histórico
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/m3-end-to-end-test` | Último item do M3 — **M3 completo**. Escopo decidido via `AskUserQuestion`: "real até onde dá, fake no canal" (mesmo tratamento do M2). `BaileyEndToEndProvisioningTest` ganhou um segundo método provando `BaileyProvisioner#reconfigure` contra a imagem real da Bailey (container `app` recriado na mesma porta, `postgres` intocado, env de canal mesclado preservando as chaves de IA, health real depois do restart). Evolution/Meta em si continuam fake (sem número de WhatsApp de teste nem conta Meta verificada pareável neste ambiente) — já cobertos por `RestClientEvolutionClient`/`RestClientMetaGraphClient` (servidor fake) e pelos fakes de orquestração nos controller tests. `mvn verify` passando (78 testes). |
 | 2026-12-05 | `feature/agent-whatsapp-channel-enable` | Quinto e último item de implementação da seção WhatsApp Cloud API do M3 — **itens de implementação do M3 completos** (resta só o teste de ponta a ponta, escopo a decidir). `Agent.whatsAppChannelEnabled` (`V7`); `WhatsAppChannelService.connectChannel` reconfigura o container `app` com as credenciais WhatsApp Cloud (`BaileyProvisioner#reconfigure`, mesma mecânica do Evolution) e habilita o canal no mesmo fluxo síncrono do Embedded Signup — sem precisar de um endpoint de polling separado como o Evolution. `mvn verify` passando (77 testes). |
 | 2026-12-05 | `feature/agent-whatsapp-embedded-signup` | Quarto item da seção WhatsApp Cloud API do M3: `POST /v1/agents/{id}/channels/whatsapp-cloud` completa o Embedded Signup — troca o `code` por um token (`MetaGraphClient`), assina o app na WABA, gera um `verifyToken` próprio e guarda tudo no agente. Guard-rails: `422`/`409` mesmo padrão do Evolution. Ainda não liga o canal do lado da Bailey (próximo item). `mvn verify` passando (75 testes). |
 | 2026-12-05 | `feature/agent-whatsapp-credentials` | Terceiro item da seção WhatsApp Cloud API do M3: `Agent` ganha `whatsAppPhoneNumberId`/`whatsAppWabaId`/`whatsAppAccessToken`/`whatsAppVerifyToken` (colunas novas `V6`, os dois últimos cifrados). `mvn verify` passando (69 testes). |
