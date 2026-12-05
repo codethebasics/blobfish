@@ -45,6 +45,13 @@ blobfish:
   evolution:
     base-url: ${BLOBFISH_EVOLUTION_BASE_URL:}
     global-api-key: ${BLOBFISH_EVOLUTION_GLOBAL_API_KEY:}
+  # App Meta do proprio Blobfish (M3, Embedded Signup) - segredo de
+  # infraestrutura do Blobfish, nao por tenant. Sem default de
+  # proposito (AGENTS.md regra 11), mesmo padrao de blobfish.evolution.
+  meta:
+    app-id: ${BLOBFISH_META_APP_ID:}
+    app-secret: ${BLOBFISH_META_APP_SECRET:}
+    graph-api-base-url: ${BLOBFISH_META_GRAPH_API_BASE_URL:https://graph.facebook.com/v21.0}
 
 management:
   endpoints:
