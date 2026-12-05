@@ -101,10 +101,77 @@ contrato, escopo) é produzido pra quem mantém a Bailey implementar lá.
 
 ## M2 — Provisionamento automatizado (não iniciado)
 
-- [ ] Blobfish cria a instância Bailey (container) em vez de só
-      registrar uma já existente — segue
-      `bailey/docs/PROVISIONING_RUNBOOK.md` como fonte de verdade da
-      sequência.
+Decisão de arquitetura já tomada do lado da Bailey: ADR
+`bailey/docs/adr/0011-saas-via-n-instancias-isoladas-nao-multi-tenant.md`
+— o painel (este repositório) é responsável por gerar a configuração
+de cada agente, provisionar banco, subir o container, gerar a API key
+inicial e monitorar a saúde de cada instância; a Bailey já fez a parte
+dela (M6 do checklist dela: bootstrap de API key sem acesso a banco,
+config por agente via `spring.config.additional-location`, portas
+parametrizadas, imagem publicada em `ghcr.io/codethebasics/bailey`).
+`bailey/docs/PROVISIONING_RUNBOOK.md` é a fonte de verdade da sequência
+manual que esta automação substitui.
+
+**Bloqueio de produto, não técnico — resolver antes do item de
+credenciais abaixo:**
+
+- [ ] **Decisão: origem das chaves de IA por instância.** Cada Bailey
+      provisionada precisa de `ANTHROPIC_API_KEY`/`OPENAI_API_KEY`
+      (`PROVISIONING_RUNBOOK.md`, pré-requisitos). Vem de um pool de
+      chaves do próprio Blobfish (custo repassado via plano) ou cada
+      tenant informa as suas próprias? Decisão de produto/billing — não
+      implementar o item de credenciais abaixo antes disso estar
+      decidido e registrado em ADR (`docs/adr/0001-...md`).
+
+**Itens de implementação** (cada um numa branch própria, ver "Regra de
+processo"; ordem sugerida — infraestrutura primeiro, depois a API
+de criação, depois decomissionamento):
+
+- [ ] `BaileyProvisioner`: porta própria (interface, ao lado de
+      `BaileyClient`) + implementação real via cliente Docker (ex.
+      `docker-java`), fake nos testes — cria uma network isolada, aloca
+      `DB_PORT`/`APP_PORT` livres no host, sobe os dois containers
+      (`postgres` + `app`, mesmo par do `docker-compose.yml` da
+      Bailey) a partir da imagem publicada —
+      `feature/bailey-docker-provisioner`.
+- [ ] Geração do config por agente: monta o fragmento `bailey.bot.*`
+      (nome, system prompt mínimo, sem ferramentas por padrão) como um
+      arquivo montado via volume (`spring.config.additional-location`,
+      já suportado pela Bailey desde M6 dela) —
+      `feature/bailey-agent-config-template`.
+- [ ] Geração de credenciais da instância nova: `BAILEY_SECURITY_BOOTSTRAP_API_KEY`
+      forte (a Bailey cria a primeira API key sozinha no boot — M6 dela
+      já suporta isso) e `DB_PASSWORD` — nenhuma delas fica em texto no
+      Blobfish além do necessário pra passar como variável de ambiente
+      do container. Depende da decisão de produto acima pras chaves de
+      IA — `feature/bailey-instance-credentials`.
+- [ ] Health check de provisionamento: espera o container `app`
+      responder `/actuator/health` antes de considerar a instância
+      pronta (mesmo contrato do `healthcheck` do `docker-compose.yml`
+      da Bailey) — `feature/bailey-provisioning-healthcheck`.
+- [ ] `POST /v1/agents` ganha um modo "provisionar" (sem `base_url`/
+      `api_key_bailey` informados pelo usuário): Blobfish provisiona a
+      instância (itens acima), usa a `BAILEY_SECURITY_BOOTSTRAP_API_KEY`
+      gerada como a `api_key_bailey` do agente, e reaproveita o fluxo
+      de assinatura de webhook que já existe desde M1 —
+      `feature/agent-provisioned-creation`.
+- [ ] Smoke test automático pós-provisionamento: um `POST /v1/messages`
+      sintético (`PROVISIONING_RUNBOOK.md`, passo 5) antes de marcar o
+      agente como `CONNECTED`; se falhar, marca `FAILED` em vez de
+      deixar o tenant achar que está tudo certo —
+      `feature/agent-provisioning-smoke-test`.
+- [ ] Decomissionamento: quando um agente foi **provisionado** pelo
+      Blobfish (não só registrado), `DELETE /v1/agents/{id}` também
+      para/remove o container e descarta o volume — cuidado com LGPD,
+      ver seção "Decomissionar uma instância" do runbook (exportar
+      contatos antes de descartar, se aplicável) —
+      `feature/agent-deprovision-on-delete`.
+- [ ] Teste de ponta a ponta: um teste de integração sobe um container
+      Bailey real (Testcontainers ou a imagem publicada) e prova o
+      fluxo completo — provisiona → health → smoke test → métricas
+      chegando via webhook — critério de "demonstrável" igual ao que a
+      Bailey exige pra tagear um marco. Parte do item anterior, sem
+      branch própria.
 
 ## M3 — Conexão de canal via painel (não iniciado)
 
