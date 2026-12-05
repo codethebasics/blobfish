@@ -13,8 +13,10 @@ public class FakeEvolutionClient implements EvolutionClient {
 
     private final List<String> createInstanceCalls = new ArrayList<>();
     private final List<String> connectionStateCalls = new ArrayList<>();
+    private final List<String> deleteInstanceCalls = new ArrayList<>();
     private EvolutionConnectionState nextConnectionState = EvolutionConnectionState.CONNECTING;
     private boolean rejectNextCreate = false;
+    private boolean rejectNextDelete = false;
 
     @Override
     public EvolutionInstance createInstance(String instanceName) {
@@ -33,8 +35,21 @@ public class FakeEvolutionClient implements EvolutionClient {
         return nextConnectionState;
     }
 
+    @Override
+    public void deleteInstance(String instanceName) {
+        deleteInstanceCalls.add(instanceName);
+        if (rejectNextDelete) {
+            rejectNextDelete = false;
+            throw new EvolutionIntegrationException("Falha simulada ao remover a instance", null);
+        }
+    }
+
     public void rejectNextCreate() {
         this.rejectNextCreate = true;
+    }
+
+    public void rejectNextDelete() {
+        this.rejectNextDelete = true;
     }
 
     public void nextConnectionStateWillBe(EvolutionConnectionState state) {
@@ -49,10 +64,16 @@ public class FakeEvolutionClient implements EvolutionClient {
         return connectionStateCalls;
     }
 
+    public List<String> deleteInstanceCalls() {
+        return deleteInstanceCalls;
+    }
+
     public void reset() {
         createInstanceCalls.clear();
         connectionStateCalls.clear();
+        deleteInstanceCalls.clear();
         nextConnectionState = EvolutionConnectionState.CONNECTING;
         rejectNextCreate = false;
+        rejectNextDelete = false;
     }
 }

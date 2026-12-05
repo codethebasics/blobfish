@@ -26,6 +26,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -234,5 +235,60 @@ class EvolutionChannelControllerTest extends AbstractIntegrationTest {
                 .andExpect(jsonPath("$.channel_enabled").value(true));
 
         assertThat(baileyProvisioner.reconfigureCalls()).hasSize(1);
+    }
+
+    @Test
+    void desconectaOCanalRemoveAInstanceEVoltaOAgenteAoEstadoNaoPareado() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+
+        mockMvc.perform(post("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(delete("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        assertThat(evolutionClient.deleteInstanceCalls()).containsExactly(agent.id().value().toString());
+
+        Agent reloaded = agentRepository.findById(agent.id().value()).orElseThrow();
+        assertThat(reloaded.evolutionInstanceName()).isNull();
+        assertThat(reloaded.evolutionApiKey()).isNull();
+        assertThat(reloaded.evolutionChannelEnabled()).isFalse();
+    }
+
+    @Test
+    void desconectarSemPareamentoIniciadoDevolve422() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+
+        mockMvc.perform(delete("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnprocessableEntity());
+
+        assertThat(evolutionClient.deleteInstanceCalls()).isEmpty();
+    }
+
+    @Test
+    void desconectarDesconectaORegistroLocalMesmoSeARemocaoNaEvolutionFalhar() throws Exception {
+        Tenant tenant = tenantRepository.save(new Tenant(TenantId.newId(), "Clinica Sorriso"));
+        String token = tokenFor(tenant);
+        Agent agent = seedAgent(tenant, true);
+
+        mockMvc.perform(post("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isCreated());
+
+        evolutionClient.rejectNextDelete();
+
+        mockMvc.perform(delete("/v1/agents/" + agent.id().value() + "/channels/evolution")
+                        .header("Authorization", "Bearer " + token))
+                .andExpect(status().isNoContent());
+
+        Agent reloaded = agentRepository.findById(agent.id().value()).orElseThrow();
+        assertThat(reloaded.evolutionInstanceName()).isNull();
     }
 }
