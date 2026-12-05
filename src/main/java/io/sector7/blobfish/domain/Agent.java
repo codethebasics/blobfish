@@ -35,6 +35,15 @@ public class Agent {
     @Column(name = "webhook_secret", nullable = false)
     private String webhookSecret;
 
+    /**
+     * Id devolvido pela Bailey ao assinar o webhook (ARCHITECTURE.md
+     * secao 4) - guardado pra poder pedir o cancelamento dela ao
+     * remover o agente. Nullable: so existe depois que a Bailey tiver
+     * um endpoint de cancelamento (IMPLEMENTATION_CHECKLIST.md).
+     */
+    @Column(name = "bailey_webhook_subscription_id")
+    private String baileyWebhookSubscriptionId;
+
     @Enumerated(EnumType.STRING)
     @Column(nullable = false)
     private AgentStatus status;
@@ -47,6 +56,11 @@ public class Agent {
 
     public Agent(AgentId id, TenantId tenantId, String name, String baseUrl,
                  String apiKeyBailey, String webhookSecret, AgentStatus status) {
+        this(id, tenantId, name, baseUrl, apiKeyBailey, webhookSecret, status, null);
+    }
+
+    public Agent(AgentId id, TenantId tenantId, String name, String baseUrl, String apiKeyBailey,
+                 String webhookSecret, AgentStatus status, String baileyWebhookSubscriptionId) {
         this.id = id.value();
         this.tenantId = tenantId.value();
         this.name = name;
@@ -54,6 +68,7 @@ public class Agent {
         this.apiKeyBailey = apiKeyBailey;
         this.webhookSecret = webhookSecret;
         this.status = status;
+        this.baileyWebhookSubscriptionId = baileyWebhookSubscriptionId;
         this.createdAt = Instant.now();
     }
 
@@ -73,8 +88,16 @@ public class Agent {
         return baseUrl;
     }
 
+    public String apiKeyBailey() {
+        return apiKeyBailey;
+    }
+
     public String webhookSecret() {
         return webhookSecret;
+    }
+
+    public String baileyWebhookSubscriptionId() {
+        return baileyWebhookSubscriptionId;
     }
 
     public AgentStatus status() {
