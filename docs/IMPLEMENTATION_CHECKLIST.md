@@ -136,10 +136,17 @@ de criação, depois decomissionamento):
       configurável via `blobfish.provisioning.image-repository`).
       Rollback automático se qualquer etapa falhar. Testado contra o
       Docker real desta máquina, sem fake — `feature/bailey-docker-provisioner`.
-- [ ] Geração do config por agente: monta o fragmento `bailey.bot.*`
-      (nome, system prompt mínimo, sem ferramentas por padrão) como um
-      arquivo montado via volume (`spring.config.additional-location`,
-      já suportado pela Bailey desde M6 dela) —
+- [x] Geração do config por agente: `BotConfigYaml` renderiza o
+      fragmento `bailey.bot` (id entre aspas, `system-prompt` como
+      bloco literal — sem lib de YAML, forma fixa e pequena; prompt
+      mínimo padrão quando não informado), `AgentConfigFileGenerator`
+      escreve num arquivo por agente no host. `BaileyProvisioner`
+      ganhou `volumeMounts` (sempre read-only) pra montar esse arquivo
+      em `/config/bot.yml` via `SPRING_CONFIG_ADDITIONAL_LOCATION`
+      (já suportado pela Bailey desde M6 dela). Provado de ponta a
+      ponta contra o Docker real (sobe container, monta, confere o
+      conteúdo por dentro via `docker exec cat`). Ainda sem
+      ferramentas (`tools`) no fragmento gerado —
       `feature/bailey-agent-config-template`.
 - [ ] Geração de credenciais da instância nova: `BAILEY_SECURITY_BOOTSTRAP_API_KEY`
       forte (a Bailey cria a primeira API key sozinha no boot — M6 dela
@@ -189,6 +196,7 @@ de criação, depois decomissionamento):
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-05 | `feature/bailey-agent-config-template` | Segundo item do M2: `BotConfigYaml`/`AgentConfigFileGenerator` geram o fragmento `bailey.bot` por agente (prompt mínimo padrão quando omitido) e o `BaileyProvisioner` ganhou `volumeMounts` pra montá-lo via `SPRING_CONFIG_ADDITIONAL_LOCATION`. Provado de ponta a ponta contra o Docker real. `mvn verify` passando (28 testes). |
 | 2026-12-05 | `feature/bailey-docker-provisioner` | Primeiro item de implementação do M2: `BaileyProvisioner` sobe/derruba uma instância Bailey (postgres + app) isolada numa network Docker própria, via CLI do `docker` (não `docker-java` — evita o mesmo problema de compatibilidade já documentado nesta máquina). Rollback automático em falha. Ainda não sabe nada sobre credenciais de negócio — só repassa env vars arbitrárias (`ProvisioningRequest.appEnvironment`), que é responsabilidade do próximo item. Testado contra o Docker real desta máquina. `mvn verify` passando (20 testes). |
 | 2026-12-05 | develop (sem branch — só doc) | Bailey implementou `DELETE /v1/webhooks/subscriptions/{id}` (commit `fd1f539`, merge `e5b49a4`), fechando o gap deixado em aberto na entrada anterior. Conferido contra o que o `RestClientBaileyClient` do Blobfish já chamava — contrato idêntico, nenhuma mudança de código necessária aqui. `DELETE /v1/agents/{id}` agora cancela a assinatura de ponta a ponta. |
 | 2026-12-05 | `feature/agent-webhook-unsubscribe-on-delete` | Ao remover um agente, o Blobfish agora tenta cancelar a assinatura do webhook na Bailey (guarda o `subscription_id` desde a criação, coluna nova `V2__agents_webhook_subscription_id.sql`). Best-effort: falha ao cancelar não bloqueia a remoção local. Resolve a dívida deixada no M1 do lado do Blobfish — o lado da Bailey (o endpoint `DELETE` em si) continua pendente, ver item acima e resumo entregue à parte. `mvn verify` passando (16 testes). |
