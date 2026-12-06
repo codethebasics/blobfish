@@ -416,6 +416,31 @@ Cloud API abaixo.
 
 **M3 completo.** `mvn verify` passando (78 testes).
 
+## Pré-requisitos do frontend (fora dos marcos M1–M3)
+
+`blobfish-frontend` (SPA separada, AGENTS.md) vai consumir esta API de
+outra origem — dois gaps identificados ao planejar isso que bloqueiam
+"fazer tudo pela interface", nenhum dos dois faz parte do desenho
+original de M1-M3:
+
+- [ ] **Cadastro self-service**: hoje só existe `POST /v1/auth/login` —
+      nenhum jeito de criar o primeiro tenant/usuário pela API (só
+      inserindo direto no Postgres). `POST /v1/auth/register` cria um
+      `Tenant` + o primeiro `User` (`Role.OPERATOR`) e já devolve um
+      JWT (mesmo formato do login, auto-login após cadastrar). **Sem
+      controle de abuso de propósito** (sem billing/verificação ainda,
+      AGENTS.md "não antecipar") — qualquer um pode criar um tenant,
+      mesma situação de hoje via SQL manual, só que exposta pela API —
+      `feature/auth-self-service-signup`.
+- [ ] **CORS configurável**: `SecurityConfig` não tinha nenhum
+      `CorsConfigurationSource` — um frontend em outra origem é
+      bloqueado pelo preflight do browser antes de qualquer chamada
+      (o header `Authorization` força isso). `blobfish.cors.allowed-origins`
+      (lista separada por vírgula, **sem default de propósito** — nenhuma
+      origem é permitida até ser configurada explicitamente, mesmo
+      padrão de segredo/segurança já usado em `jwt-secret`/`evolution.*`)
+      — `feature/cors-configuration`.
+
 ## Histórico
 
 | Data | Branch | O que mudou |
