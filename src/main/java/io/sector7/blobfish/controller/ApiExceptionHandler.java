@@ -4,6 +4,7 @@ import io.sector7.blobfish.bailey.BaileyIntegrationException;
 import io.sector7.blobfish.bailey.BaileyUnauthorizedException;
 import io.sector7.blobfish.bailey.InvalidWebhookSignatureException;
 import io.sector7.blobfish.domain.AgentNotProvisionedException;
+import io.sector7.blobfish.domain.EmailAlreadyRegisteredException;
 import io.sector7.blobfish.domain.WhatsAppChannelAlreadyConnectedException;
 import io.sector7.blobfish.evolution.EvolutionChannelAlreadyConnectedException;
 import io.sector7.blobfish.evolution.EvolutionIntegrationException;
@@ -82,6 +83,12 @@ public class ApiExceptionHandler {
     @ExceptionHandler(EvolutionPairingNotStartedException.class)
     @ResponseStatus(HttpStatus.UNPROCESSABLE_ENTITY)
     public String handleEvolutionPairingNotStarted(EvolutionPairingNotStartedException e) {
+        return e.getMessage();
+    }
+
+    @ExceptionHandler(EmailAlreadyRegisteredException.class)
+    @ResponseStatus(HttpStatus.CONFLICT)
+    public String handleEmailAlreadyRegistered(EmailAlreadyRegisteredException e) {
         return e.getMessage();
     }
 
