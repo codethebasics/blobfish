@@ -423,14 +423,14 @@ outra origem — dois gaps identificados ao planejar isso que bloqueiam
 "fazer tudo pela interface", nenhum dos dois faz parte do desenho
 original de M1-M3:
 
-- [ ] **Cadastro self-service**: hoje só existe `POST /v1/auth/login` —
-      nenhum jeito de criar o primeiro tenant/usuário pela API (só
-      inserindo direto no Postgres). `POST /v1/auth/register` cria um
+- [x] **Cadastro self-service**: `POST /v1/auth/register` cria um
       `Tenant` + o primeiro `User` (`Role.OPERATOR`) e já devolve um
-      JWT (mesmo formato do login, auto-login após cadastrar). **Sem
-      controle de abuso de propósito** (sem billing/verificação ainda,
-      AGENTS.md "não antecipar") — qualquer um pode criar um tenant,
-      mesma situação de hoje via SQL manual, só que exposta pela API —
+      JWT (mesmo formato do login, auto-login após cadastrar). `409`
+      se o email já existir, `400` por validação (`tenant_name`/`email`/
+      `password` mínimo 8 caracteres). **Sem controle de abuso de
+      propósito** (sem billing/verificação ainda, AGENTS.md "não
+      antecipar") — qualquer um pode criar um tenant, mesma situação
+      de hoje via SQL manual, só que exposta pela API —
       `feature/auth-self-service-signup`.
 - [ ] **CORS configurável**: `SecurityConfig` não tinha nenhum
       `CorsConfigurationSource` — um frontend em outra origem é
@@ -445,6 +445,7 @@ original de M1-M3:
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-06 | `feature/auth-self-service-signup` | Primeiro pré-requisito do frontend: `POST /v1/auth/register` cria um `Tenant` + o primeiro `User` (`OPERATOR`) e devolve um JWT já logado. `409` pra email duplicado, `400` por validação. Resolve o bloqueio de "não tinha nenhum jeito de criar o primeiro usuário pela API". `mvn verify` passando (82 testes). |
 | 2026-12-06 | `feature/meta-api-verification` | Resolve a pendência de maior risco apontada no resumo do M3: busca na documentação oficial da Meta confirma que os endpoints do `MetaGraphClient` (`GET /oauth/access_token`, `POST /{wabaId}/subscribed_apps`) estavam corretos desde a implementação original — método, parâmetros e header de autenticação batem exatamente. Nenhuma mudança funcional, só atualização das notas de código/checklist que diziam "não confirmado". `mvn verify` passando (78 testes). |
 | 2026-12-05 | `feature/m3-end-to-end-test` | Último item do M3 — **M3 completo**. Escopo decidido via `AskUserQuestion`: "real até onde dá, fake no canal" (mesmo tratamento do M2). `BaileyEndToEndProvisioningTest` ganhou um segundo método provando `BaileyProvisioner#reconfigure` contra a imagem real da Bailey (container `app` recriado na mesma porta, `postgres` intocado, env de canal mesclado preservando as chaves de IA, health real depois do restart). Evolution/Meta em si continuam fake (sem número de WhatsApp de teste nem conta Meta verificada pareável neste ambiente) — já cobertos por `RestClientEvolutionClient`/`RestClientMetaGraphClient` (servidor fake) e pelos fakes de orquestração nos controller tests. `mvn verify` passando (78 testes). |
 | 2026-12-05 | `feature/agent-whatsapp-channel-enable` | Quinto e último item de implementação da seção WhatsApp Cloud API do M3 — **itens de implementação do M3 completos** (resta só o teste de ponta a ponta, escopo a decidir). `Agent.whatsAppChannelEnabled` (`V7`); `WhatsAppChannelService.connectChannel` reconfigura o container `app` com as credenciais WhatsApp Cloud (`BaileyProvisioner#reconfigure`, mesma mecânica do Evolution) e habilita o canal no mesmo fluxo síncrono do Embedded Signup — sem precisar de um endpoint de polling separado como o Evolution. `mvn verify` passando (77 testes). |
