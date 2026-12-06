@@ -23,6 +23,12 @@ blobfish:
     # api_key_bailey, evolution_api_key) - segredo proprio, nao
     # reaproveita o jwt-secret (ARCHITECTURE.md secao 6).
     encryption-key: ${BLOBFISH_ENCRYPTION_KEY:}
+  cors:
+    # Origens do frontend (blobfish-frontend) autorizadas via CORS -
+    # lista separada por virgula. Sem default de proposito (AGENTS.md
+    # regra 11, mesmo espirito de jwt-secret) - nenhuma origem e
+    # permitida enquanto isso nao for configurado explicitamente.
+    allowed-origins: ${BLOBFISH_CORS_ALLOWED_ORIGINS:}
   webhook:
     # URL publica desta instancia do Blobfish, usada como callback_url
     # ao assinar webhooks numa Bailey (ARCHITECTURE.md secao 4).
