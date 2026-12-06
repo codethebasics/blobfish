@@ -27,7 +27,7 @@ public class SecurityConfig {
                 .exceptionHandling(exceptionHandling -> exceptionHandling
                         .authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
                 .authorizeHttpRequests(authorize -> authorize
-                        .requestMatchers("/v1/auth/login", "/actuator/health", "/actuator/info").permitAll()
+                        .requestMatchers("/v1/auth/login", "/v1/auth/register", "/actuator/health", "/actuator/info").permitAll()
                         // Maquina-a-maquina (Bailey -> Blobfish): autenticado por HMAC
                         // por agente dentro do controller, nao pelo JWT do painel.
                         .requestMatchers("/v1/agents/*/events").permitAll()

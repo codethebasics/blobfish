@@ -14,6 +14,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -75,5 +76,56 @@ class AuthControllerTest extends AbstractIntegrationTest {
                                 {"email":"nao-existe@clinicasorriso.com","password":"qualquer"}
                                 """))
                 .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void cadastraTenantEUsuarioEDevolveTokenJaLogado() throws Exception {
+        mockMvc.perform(post("/v1/auth/register")
+                        .contentType("application/json")
+                        .content("""
+                                {"tenant_name":"Clinica Nova","email":"nova@clinica.com","password":"senha-forte-123"}
+                                """))
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+
+        assertThat(userRepository.findByEmail("nova@clinica.com")).isPresent();
+    }
+
+    @Test
+    void cadastroComEmailJaUsadoDevolve409() throws Exception {
+        mockMvc.perform(post("/v1/auth/register")
+                        .contentType("application/json")
+                        .content("""
+                                {"tenant_name":"Outra Clinica","email":"operador@clinicasorriso.com","password":"senha-forte-123"}
+                                """))
+                .andExpect(status().isConflict());
+    }
+
+    @Test
+    void depoisDeCadastrarConsegueLogarComAsMesmasCredenciais() throws Exception {
+        mockMvc.perform(post("/v1/auth/register")
+                        .contentType("application/json")
+                        .content("""
+                                {"tenant_name":"Clinica Nova","email":"recem-cadastrada@clinica.com","password":"senha-forte-123"}
+                                """))
+                .andExpect(status().isCreated());
+
+        mockMvc.perform(post("/v1/auth/login")
+                        .contentType("application/json")
+                        .content("""
+                                {"email":"recem-cadastrada@clinica.com","password":"senha-forte-123"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.token").isNotEmpty());
+    }
+
+    @Test
+    void cadastroComSenhaCurtaDevolve400() throws Exception {
+        mockMvc.perform(post("/v1/auth/register")
+                        .contentType("application/json")
+                        .content("""
+                                {"tenant_name":"Clinica Nova","email":"outra@clinica.com","password":"curta"}
+                                """))
+                .andExpect(status().isBadRequest());
     }
 }
