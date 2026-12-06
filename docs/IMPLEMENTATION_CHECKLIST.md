@@ -432,19 +432,27 @@ original de M1-M3:
       antecipar") — qualquer um pode criar um tenant, mesma situação
       de hoje via SQL manual, só que exposta pela API —
       `feature/auth-self-service-signup`.
-- [ ] **CORS configurável**: `SecurityConfig` não tinha nenhum
-      `CorsConfigurationSource` — um frontend em outra origem é
-      bloqueado pelo preflight do browser antes de qualquer chamada
-      (o header `Authorization` força isso). `blobfish.cors.allowed-origins`
-      (lista separada por vírgula, **sem default de propósito** — nenhuma
+- [x] **CORS configurável**: `CorsProperties` (`blobfish.cors.allowed-origins`,
+      lista separada por vírgula, **sem default de propósito** — nenhuma
       origem é permitida até ser configurada explicitamente, mesmo
       padrão de segredo/segurança já usado em `jwt-secret`/`evolution.*`)
+      + `CorsConfigurationSource` wireado no `SecurityFilterChain`. Preflight
+      (`OPTIONS`) liberado antes do catch-all `.anyRequest().authenticated()`
+      — senão o browser nunca chega a mandar a chamada real. Env var
+      `BLOBFISH_CORS_ALLOWED_ORIGINS` documentada em `docker/.env.example`
       — `feature/cors-configuration`.
+
+**Pré-requisitos do frontend completos.** `mvn verify` passando (85
+testes). Próximo passo é o `blobfish-frontend` em si — ver nota de
+ambiente local (Evolution via `bailey/docker/docker-compose.evolution.yml`,
+Blobfish rodando fora de container pra `BaileyProvisioner` acessar o
+Docker do host) combinada numa conversa, não neste repositório.
 
 ## Histórico
 
 | Data | Branch | O que mudou |
 |---|---|---|
+| 2026-12-06 | `feature/cors-configuration` | Segundo e último pré-requisito do frontend — **pré-requisitos completos**. `CorsProperties` + `CorsConfigurationSource` no `SecurityFilterChain`, preflight liberado antes do catch-all de autenticação. Sem `BLOBFISH_CORS_ALLOWED_ORIGINS` configurada, nenhuma origem é permitida (seguro por padrão). `mvn verify` passando (85 testes). |
 | 2026-12-06 | `feature/auth-self-service-signup` | Primeiro pré-requisito do frontend: `POST /v1/auth/register` cria um `Tenant` + o primeiro `User` (`OPERATOR`) e devolve um JWT já logado. `409` pra email duplicado, `400` por validação. Resolve o bloqueio de "não tinha nenhum jeito de criar o primeiro usuário pela API". `mvn verify` passando (82 testes). |
 | 2026-12-06 | `feature/meta-api-verification` | Resolve a pendência de maior risco apontada no resumo do M3: busca na documentação oficial da Meta confirma que os endpoints do `MetaGraphClient` (`GET /oauth/access_token`, `POST /{wabaId}/subscribed_apps`) estavam corretos desde a implementação original — método, parâmetros e header de autenticação batem exatamente. Nenhuma mudança funcional, só atualização das notas de código/checklist que diziam "não confirmado". `mvn verify` passando (78 testes). |
 | 2026-12-05 | `feature/m3-end-to-end-test` | Último item do M3 — **M3 completo**. Escopo decidido via `AskUserQuestion`: "real até onde dá, fake no canal" (mesmo tratamento do M2). `BaileyEndToEndProvisioningTest` ganhou um segundo método provando `BaileyProvisioner#reconfigure` contra a imagem real da Bailey (container `app` recriado na mesma porta, `postgres` intocado, env de canal mesclado preservando as chaves de IA, health real depois do restart). Evolution/Meta em si continuam fake (sem número de WhatsApp de teste nem conta Meta verificada pareável neste ambiente) — já cobertos por `RestClientEvolutionClient`/`RestClientMetaGraphClient` (servidor fake) e pelos fakes de orquestração nos controller tests. `mvn verify` passando (78 testes). |
