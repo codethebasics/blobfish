@@ -5,10 +5,10 @@ import jakarta.validation.constraints.NotBlank;
 
 /**
  * Corpo enviado pelo frontend ao fim do fluxo de Embedded Signup do
- * SDK JS da Meta. `code` vem do callback de autenticação (TTL de 5
- * minutos - ver MetaGraphClient); `phone_number_id`/`waba_id` vêm
- * direto do evento `WA_EMBEDDED_SIGNUP` do SDK - o Blobfish não os
- * descobre via Graph API (ver nota em MetaGraphClient).
+ * SDK JS da Meta. `code` vem do callback de autenticação (vida curta
+ * - ver MetaGraphClient); `phone_number_id`/`waba_id` vêm direto do
+ * evento `WA_EMBEDDED_SIGNUP` do SDK - o Blobfish não os descobre via
+ * Graph API (ver nota em MetaGraphClient).
  */
 public record WhatsAppEmbeddedSignupRequest(
         @NotBlank String code,

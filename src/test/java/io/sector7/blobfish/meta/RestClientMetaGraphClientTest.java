@@ -17,9 +17,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /**
  * Servidor HTTP embutido do JDK fazendo de conta da Graph API - mesmo
  * padrao de RestClientEvolutionClientTest/HttpBaileyHealthCheckerTest.
- * Ver nota de verificacao em MetaGraphClient - os endpoints exercitados
- * aqui seguem o padrao documentado do fluxo de Tech Provider, nao uma
- * confirmacao byte-a-byte contra uma chamada real.
+ * Endpoints/parametros/header conferidos contra a doc oficial da Meta
+ * (ver nota de verificacao em MetaGraphClient) - prova que o client
+ * monta a chamada certa, nao uma chamada real contra graph.facebook.com.
  */
 class RestClientMetaGraphClientTest {
 
