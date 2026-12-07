@@ -25,7 +25,9 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 @Import({FakeMetaGraphClientConfig.class, FakeProvisioningConfig.class})
@@ -110,6 +112,9 @@ class WhatsAppChannelControllerTest extends AbstractIntegrationTest {
                 .containsEntry("WHATSAPP_ENABLED", "true")
                 .containsEntry("WHATSAPP_PHONE_NUMBER_ID", "phone-123")
                 .containsEntry("WHATSAPP_WABA_ID", "waba-456");
+
+        mockMvc.perform(get("/v1/agents/" + agent.id().value()).header("Authorization", "Bearer " + token))
+                .andExpect(jsonPath("$.whatsapp_channel_enabled").value(true));
     }
 
     @Test

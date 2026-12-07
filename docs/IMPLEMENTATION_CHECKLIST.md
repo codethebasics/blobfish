@@ -449,6 +449,16 @@ original de M1-M3:
       `DELETE`). Adicionado ao record `AgentResponse` + `.from()`,
       sem migração nenhuma (coluna já existia) —
       `feature/agent-response-provisioned`.
+- [x] **`whatsapp_channel_enabled` exposto em `AgentResponse`**: gap
+      encontrado ao implementar o F5 do `blobfish-frontend` (canal
+      WhatsApp Cloud) — diferente do Evolution (que tem `GET
+      /v1/agents/{id}/channels/evolution` pra status), o
+      `WhatsAppChannelController` só tem `POST`, sem jeito nenhum de
+      consultar depois se o canal já está conectado. Em vez de criar
+      um endpoint novo só pra isso, expôs o campo que já existia em
+      `Agent.whatsAppChannelEnabled()` direto em `AgentResponse` — o
+      painel já carrega o agente numa chamada só, não precisa de mais
+      uma. Sem migração — `feature/agent-response-whatsapp-channel-enabled`.
 
 **Pré-requisitos do frontend completos.** `mvn verify` passando (85
 testes). Próximo passo é o `blobfish-frontend` em si — ver nota de
@@ -462,6 +472,7 @@ Docker do host) combinada numa conversa, não neste repositório.
 |---|---|---|
 | 2026-12-06 | `feature/cors-configuration` | Segundo e último pré-requisito do frontend — **pré-requisitos completos**. `CorsProperties` + `CorsConfigurationSource` no `SecurityFilterChain`, preflight liberado antes do catch-all de autenticação. Sem `BLOBFISH_CORS_ALLOWED_ORIGINS` configurada, nenhuma origem é permitida (seguro por padrão). `mvn verify` passando (85 testes). |
 | 2026-12-07 | `feature/agent-response-provisioned` | Gap encontrado ao implementar o F2 do `blobfish-frontend`: `AgentResponse` ganha o campo `provisioned` (já existia em `Agent.provisioned()`, coluna da M2, só nunca tinha sido exposto na API). Sem migração — só o record e o `.from()`. Dois testes existentes em `AgentControllerTest` ganharam a asserção (`false` no registro manual, `true` no provisionamento automatizado) em vez de um teste novo — mesmo cenário, só verificando um campo que já estava sendo exercitado. `mvn verify` passando (85 testes, nenhum teste novo). |
+| 2026-12-07 | `feature/agent-response-whatsapp-channel-enabled` | Gap encontrado ao implementar o F5 do `blobfish-frontend` (canal WhatsApp Cloud): diferente do Evolution, o `WhatsAppChannelController` não tem `GET` nenhum — `AgentResponse` ganha `whatsapp_channel_enabled` (já existia em `Agent.whatsAppChannelEnabled()`) em vez de criar um endpoint de status só pra isso. Sem migração. Duas asserções a mais em testes existentes (`false` por padrão em `AgentControllerTest`, `true` depois de conectar em `WhatsAppChannelControllerTest`, via um `GET` novo no fim do teste que já conectava o canal) em vez de testes novos. `mvn verify` passando (85 testes, nenhum teste novo). |
 | 2026-12-06 | `feature/auth-self-service-signup` | Primeiro pré-requisito do frontend: `POST /v1/auth/register` cria um `Tenant` + o primeiro `User` (`OPERATOR`) e devolve um JWT já logado. `409` pra email duplicado, `400` por validação. Resolve o bloqueio de "não tinha nenhum jeito de criar o primeiro usuário pela API". `mvn verify` passando (82 testes). |
 | 2026-12-06 | `feature/meta-api-verification` | Resolve a pendência de maior risco apontada no resumo do M3: busca na documentação oficial da Meta confirma que os endpoints do `MetaGraphClient` (`GET /oauth/access_token`, `POST /{wabaId}/subscribed_apps`) estavam corretos desde a implementação original — método, parâmetros e header de autenticação batem exatamente. Nenhuma mudança funcional, só atualização das notas de código/checklist que diziam "não confirmado". `mvn verify` passando (78 testes). |
 | 2026-12-05 | `feature/m3-end-to-end-test` | Último item do M3 — **M3 completo**. Escopo decidido via `AskUserQuestion`: "real até onde dá, fake no canal" (mesmo tratamento do M2). `BaileyEndToEndProvisioningTest` ganhou um segundo método provando `BaileyProvisioner#reconfigure` contra a imagem real da Bailey (container `app` recriado na mesma porta, `postgres` intocado, env de canal mesclado preservando as chaves de IA, health real depois do restart). Evolution/Meta em si continuam fake (sem número de WhatsApp de teste nem conta Meta verificada pareável neste ambiente) — já cobertos por `RestClientEvolutionClient`/`RestClientMetaGraphClient` (servidor fake) e pelos fakes de orquestração nos controller tests. `mvn verify` passando (78 testes). |
