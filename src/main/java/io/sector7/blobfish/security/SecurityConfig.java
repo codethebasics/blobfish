@@ -56,6 +56,13 @@ public class SecurityConfig {
                         // passar antes do catch-all .anyRequest().authenticated(),
                         // senao o browser nunca chega a mandar a chamada real.
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
+                        // O forward interno do Spring Boot pra renderizar a resposta de
+                        // erro (BasicErrorController) e uma requisicao nova, que passa de
+                        // novo pelo filtro de seguranca - sem isso, QUALQUER erro (400 de
+                        // validacao, 500 de excecao nao mapeada etc.) e mascarado como 401
+                        // pelo anyRequest().authenticated() abaixo, antes do corpo/status
+                        // real chegar no cliente.
+                        .requestMatchers("/error").permitAll()
                         .requestMatchers("/v1/auth/login", "/v1/auth/register", "/actuator/health", "/actuator/info").permitAll()
                         // Maquina-a-maquina (Bailey -> Blobfish): autenticado por HMAC
                         // por agente dentro do controller, nao pelo JWT do painel.
