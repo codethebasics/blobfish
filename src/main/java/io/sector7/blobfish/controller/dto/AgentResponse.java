@@ -11,6 +11,7 @@ public record AgentResponse(
         @JsonProperty("base_url") String baseUrl,
         String status,
         boolean provisioned,
+        @JsonProperty("whatsapp_channel_enabled") boolean whatsAppChannelEnabled,
         @JsonProperty("created_at") Instant createdAt) {
 
     public static AgentResponse from(Agent agent) {
@@ -20,6 +21,7 @@ public record AgentResponse(
                 agent.baseUrl(),
                 agent.status().name(),
                 agent.provisioned(),
+                agent.whatsAppChannelEnabled(),
                 agent.createdAt());
     }
 }

@@ -99,7 +99,8 @@ class AgentControllerTest extends AbstractIntegrationTest {
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("CONNECTED"))
                 .andExpect(jsonPath("$.name").value("Recepcao"))
-                .andExpect(jsonPath("$.provisioned").value(false));
+                .andExpect(jsonPath("$.provisioned").value(false))
+                .andExpect(jsonPath("$.whatsapp_channel_enabled").value(false));
 
         assertThat(baileyClient.calls()).hasSize(1);
         assertThat(baileyClient.calls().getFirst().apiKeyBailey()).isEqualTo("chave-valida");
