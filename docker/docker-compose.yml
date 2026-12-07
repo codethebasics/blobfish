@@ -41,6 +41,11 @@ services:
       BLOBFISH_BAILEY_IMAGE_REPOSITORY: ${BLOBFISH_BAILEY_IMAGE_REPOSITORY:-ghcr.io/codethebasics/bailey}
       BLOBFISH_BAILEY_IMAGE_TAG: ${BLOBFISH_BAILEY_IMAGE_TAG:-develop}
       BLOBFISH_AGENT_CONFIG_DIR: ${BLOBFISH_AGENT_CONFIG_DIR:-}
+      BLOBFISH_EVOLUTION_BASE_URL: ${BLOBFISH_EVOLUTION_BASE_URL:-}
+      BLOBFISH_EVOLUTION_GLOBAL_API_KEY: ${BLOBFISH_EVOLUTION_GLOBAL_API_KEY:-}
+      BLOBFISH_META_APP_ID: ${BLOBFISH_META_APP_ID:-}
+      BLOBFISH_META_APP_SECRET: ${BLOBFISH_META_APP_SECRET:-}
+      BLOBFISH_META_GRAPH_API_BASE_URL: ${BLOBFISH_META_GRAPH_API_BASE_URL:-}
     # M2 (provisionamento automatizado): BaileyProvisioner fala com o
     # Docker do HOST via o CLI `docker` - rodando o Blobfish dentro
     # deste container, isso exige montar o socket do Docker (e o
