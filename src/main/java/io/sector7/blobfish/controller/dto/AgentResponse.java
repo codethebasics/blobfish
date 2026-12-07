@@ -10,6 +10,7 @@ public record AgentResponse(
         String name,
         @JsonProperty("base_url") String baseUrl,
         String status,
+        boolean provisioned,
         @JsonProperty("created_at") Instant createdAt) {
 
     public static AgentResponse from(Agent agent) {
@@ -18,6 +19,7 @@ public record AgentResponse(
                 agent.name(),
                 agent.baseUrl(),
                 agent.status().name(),
+                agent.provisioned(),
                 agent.createdAt());
     }
 }

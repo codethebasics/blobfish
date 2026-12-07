@@ -441,6 +441,14 @@ original de M1-M3:
       — senão o browser nunca chega a mandar a chamada real. Env var
       `BLOBFISH_CORS_ALLOWED_ORIGINS` documentada em `docker/.env.example`
       — `feature/cors-configuration`.
+- [x] **`provisioned` exposto em `AgentResponse`**: gap encontrado ao
+      implementar o F2 do `blobfish-frontend` ("lista de agentes...
+      tipo: registrado vs. provisionado") — o campo já existia em
+      `Agent.provisioned()` (coluna da M2) mas nunca tinha sido
+      exposto na API, só usado internamente (`deprovision` no
+      `DELETE`). Adicionado ao record `AgentResponse` + `.from()`,
+      sem migração nenhuma (coluna já existia) —
+      `feature/agent-response-provisioned`.
 
 **Pré-requisitos do frontend completos.** `mvn verify` passando (85
 testes). Próximo passo é o `blobfish-frontend` em si — ver nota de
@@ -453,6 +461,7 @@ Docker do host) combinada numa conversa, não neste repositório.
 | Data | Branch | O que mudou |
 |---|---|---|
 | 2026-12-06 | `feature/cors-configuration` | Segundo e último pré-requisito do frontend — **pré-requisitos completos**. `CorsProperties` + `CorsConfigurationSource` no `SecurityFilterChain`, preflight liberado antes do catch-all de autenticação. Sem `BLOBFISH_CORS_ALLOWED_ORIGINS` configurada, nenhuma origem é permitida (seguro por padrão). `mvn verify` passando (85 testes). |
+| 2026-12-07 | `feature/agent-response-provisioned` | Gap encontrado ao implementar o F2 do `blobfish-frontend`: `AgentResponse` ganha o campo `provisioned` (já existia em `Agent.provisioned()`, coluna da M2, só nunca tinha sido exposto na API). Sem migração — só o record e o `.from()`. Dois testes existentes em `AgentControllerTest` ganharam a asserção (`false` no registro manual, `true` no provisionamento automatizado) em vez de um teste novo — mesmo cenário, só verificando um campo que já estava sendo exercitado. `mvn verify` passando (85 testes, nenhum teste novo). |
 | 2026-12-06 | `feature/auth-self-service-signup` | Primeiro pré-requisito do frontend: `POST /v1/auth/register` cria um `Tenant` + o primeiro `User` (`OPERATOR`) e devolve um JWT já logado. `409` pra email duplicado, `400` por validação. Resolve o bloqueio de "não tinha nenhum jeito de criar o primeiro usuário pela API". `mvn verify` passando (82 testes). |
 | 2026-12-06 | `feature/meta-api-verification` | Resolve a pendência de maior risco apontada no resumo do M3: busca na documentação oficial da Meta confirma que os endpoints do `MetaGraphClient` (`GET /oauth/access_token`, `POST /{wabaId}/subscribed_apps`) estavam corretos desde a implementação original — método, parâmetros e header de autenticação batem exatamente. Nenhuma mudança funcional, só atualização das notas de código/checklist que diziam "não confirmado". `mvn verify` passando (78 testes). |
 | 2026-12-05 | `feature/m3-end-to-end-test` | Último item do M3 — **M3 completo**. Escopo decidido via `AskUserQuestion`: "real até onde dá, fake no canal" (mesmo tratamento do M2). `BaileyEndToEndProvisioningTest` ganhou um segundo método provando `BaileyProvisioner#reconfigure` contra a imagem real da Bailey (container `app` recriado na mesma porta, `postgres` intocado, env de canal mesclado preservando as chaves de IA, health real depois do restart). Evolution/Meta em si continuam fake (sem número de WhatsApp de teste nem conta Meta verificada pareável neste ambiente) — já cobertos por `RestClientEvolutionClient`/`RestClientMetaGraphClient` (servidor fake) e pelos fakes de orquestração nos controller tests. `mvn verify` passando (78 testes). |
