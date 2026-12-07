@@ -98,7 +98,8 @@ class AgentControllerTest extends AbstractIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("CONNECTED"))
-                .andExpect(jsonPath("$.name").value("Recepcao"));
+                .andExpect(jsonPath("$.name").value("Recepcao"))
+                .andExpect(jsonPath("$.provisioned").value(false));
 
         assertThat(baileyClient.calls()).hasSize(1);
         assertThat(baileyClient.calls().getFirst().apiKeyBailey()).isEqualTo("chave-valida");
@@ -221,6 +222,7 @@ class AgentControllerTest extends AbstractIntegrationTest {
                                 """))
                 .andExpect(status().isCreated())
                 .andExpect(jsonPath("$.status").value("CONNECTED"))
+                .andExpect(jsonPath("$.provisioned").value(true))
                 .andReturn().getResponse().getContentAsString();
         String agentId = response.replaceAll(".*\"id\":\"([^\"]+)\".*", "$1");
 
